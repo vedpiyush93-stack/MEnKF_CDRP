@@ -9,6 +9,17 @@ MEnKF-ANN combines two deep learners for cancer drug response, DeepCDR and DualG
 prediction interval. Four small neural networks read the embeddings of the two deep learners; a matrix ensemble
 Kalman filter fits the four networks and their model-averaging weights together.
 
+The two base models and all the data come from their authors' public repositories:
+
+| Base model | Paper | Original code and data |
+|---|---|---|
+| DeepCDR | Liu, Hu, Jiang and Zhou. DeepCDR: a hybrid graph convolutional network for predicting cancer drug response. *Bioinformatics* 36 (Supplement 2), i911–i918, 2020 | https://github.com/kimmo1019/DeepCDR |
+| DualGCN | Ma, Liu, Li, Zhou, Jiang and Zhang. DualGCN: a dual graph convolutional network model to predict cancer drug response. *BMC Bioinformatics* 23 (Suppl. 4), 2022 | https://github.com/horsedayday/DualGCN |
+
+**The DeepCDR and DualGCN in this repository are not the original models.** We modified both so that every embedding
+has 100 dimensions, and retrained them on our split of the data; the changes are listed under
+[Settings](#settings). For the original models, please use the two repositories above.
+
 Everything is in this repository: the raw data, the code, the trained base models, their embeddings, all 20 MEnKF-ANN
 fits, and the tables and figures of the paper. **One notebook, [`MEnKF_CDRP.ipynb`](MEnKF_CDRP.ipynb), goes from the data
 to every table and figure.** As shipped it loads the saved results and takes about 20 seconds. Four switches at its top
@@ -77,7 +88,7 @@ never overwrite the saved files. The notebook then prints how far the rerun is f
 | `RERUN_MENKF` | refits MEnKF-ANN: 10 seeds × 2 scenarios | `requirements.txt` | 4 minutes (8 processes); 12 minutes with the numpy of `requirements-base.txt` | identical to the saved fits (difference 0) |
 | `CHECK_BASE` | loads the saved DeepCDR and DualGCN weights and recomputes the embeddings | `requirements-base.txt` | 2 minutes | identical to the saved embeddings (difference 0) |
 | `REBUILD_DATA` | rebuilds `data/prep.npz` from `raw/` | `requirements-base.txt` | under a minute | identical to the saved file |
-| `RETRAIN_BASE` | retrains DeepCDR and DualGCN, re-extracts the embeddings, refits MEnKF-ANN | `requirements-base.txt` | about 40 minutes on the GPU | a retrained model is not identical to the saved one (see [Reproducibility](#reproducibility)) |
+| `RETRAIN_BASE` | retrains DeepCDR and DualGCN, re-extracts the embeddings, refits MEnKF-ANN | `requirements-base.txt` | about 50 minutes (GPU) | a retrained model is not identical to the saved one (see [Reproducibility](#reproducibility)) |
 
 To use a switch that needs TensorFlow, install `requirements-base.txt` instead (see [Environment](#environment)) and start
 the notebook from that environment. It runs everything.
@@ -113,18 +124,24 @@ python -c "import figures; figures.make('rerun/results', 'rerun/figures')"   # 5
 | `embeddings/arms.npz` | the four 100-dimensional embeddings of every D_tar row, for both scenarios |
 | `results/` | the 20 MEnKF-ANN fits: metrics and the path of every update (`*.json`), test predictions and interval limits (`*.npz`), and the fitted ensembles of seed 1 (`*_ensemble.npy`) |
 | `figures/` | Figures 1 to 6 of the paper, 600 dpi |
-| `environment/` | the full package list of the environment the base models were trained in |
+| `environment/` | the full package lists of the two environments |
 
 ### Raw data (`raw/`)
 
-| File | Content | Source |
-|---|---|---|
-| `drugs_cell_lines_ic50.csv` | log IC50 of every (drug, cell line) pair | GDSC |
-| `drugs_smile_strings.csv`, `gdsc_drug_list.csv` | SMILES string and PubChem id of every drug | GDSC, PubChem |
-| `drug_gcn_features.pickle`, `drug_gcn_normalized_adj_mats.pickle` | molecular graph of every drug: 75 features per atom, and the normalised adjacency matrix | computed from the SMILES strings |
-| `omics_lookup_models.zip` | gene expression, methylation, mutation and copy number of every cell line, stored as Keras look-up models | CCLE |
-| `common_genes.pickle`, `PPI_network.txt` | the 691 genes used by DualGCN and their protein-protein interaction network | STRING |
-| `D_dom_pairs.csv`, `D_tar_pairs.csv` | which (cell line, drug) pairs are in D_dom and which in D_tar | this study |
+The raw data were taken from the DeepCDR and DualGCN repositories linked at the top, which collected them from the
+GDSC, CCLE, PubChem and STRING databases. We only changed the file formats. Please cite the two papers and these
+databases when you use the data.
+
+| File | Content | Taken from | Database |
+|---|---|---|---|
+| `drugs_cell_lines_ic50.csv` | log IC50 of every (drug, cell line) pair | DeepCDR repository | GDSC |
+| `gdsc_drug_list.csv` | the drugs and their PubChem ids (unchanged file) | DeepCDR and DualGCN repositories | GDSC |
+| `drugs_smile_strings.csv` | SMILES string of every drug | DeepCDR repository | PubChem |
+| `drug_gcn_features.pickle`, `drug_gcn_normalized_adj_mats.pickle` | molecular graph of every drug: 75 features per atom, and the normalised adjacency matrix | DeepCDR repository | computed from the SMILES strings |
+| `omics_lookup_models.zip` | omics profiles of every cell line, stored as Keras look-up models: methylation and mutation; gene expression and copy number | DeepCDR repository; DualGCN repository | CCLE |
+| `common_genes.pickle` | the 691 of DualGCN's 697 genes that we use for expression and copy number | DualGCN repository | |
+| `PPI_network.txt` | protein-protein interaction network of the genes (unchanged file) | DualGCN repository | STRING |
+| `D_dom_pairs.csv`, `D_tar_pairs.csv` | which (cell line, drug) pairs are in D_dom and which in D_tar | this study | |
 
 ### Processed data (`data/prep.npz`)
 
@@ -161,8 +178,8 @@ The four arms:
 | 1 (`all`) | DeepCDR drug | DeepCDR multi-omics (methylation, mutation and expression combined) | DualGCN drug | DualGCN multi-omics (copy number and expression combined) |
 | 2 (`abl`) | DeepCDR drug | DeepCDR methylation | DualGCN drug | DualGCN copy number |
 
-Base models. DeepCDR and DualGCN are used with these modifications, so that every embedding has 100 dimensions and no
-dimension reduction is needed:
+Base models. Compared with the original DeepCDR and DualGCN (links at the top), ours have these modifications, so that
+every embedding has 100 dimensions and no dimension reduction is needed:
 
 - every drug and omics sub-network ends in a 100-unit layer (batch normalization, then tanh);
 - the omics sub-networks of each model are combined by one more such layer;
@@ -192,8 +209,9 @@ pip install -r requirements-base.txt
 jupyter notebook MEnKF_CDRP.ipynb
 ```
 
-`environment/base-models-python3.11.15-freeze.txt` lists every package of the environment the base models were trained
-in. `tensorflow-metal` is the Apple GPU backend and is installed on Apple-silicon Macs only. On other machines
+`environment/` lists every package of the two environments, with versions: `base-models-python3.11.15-freeze.txt` is
+the environment the base models were trained in, `menkf-python3.13.0-freeze.txt` is a new environment built from
+`requirements.txt`. `tensorflow-metal` is the Apple GPU backend and is installed on Apple-silicon Macs only. On other machines
 TensorFlow uses its own CPU or GPU backend; add `--device cpu` to the `base_models.py` commands to force the CPU.
 
 Hardware and system used for every number in the paper:
@@ -224,8 +242,8 @@ Every random number is drawn from a seed. This is what we checked, and what we f
 **Base models.** A retrained base model does not land on the saved one, even with the same seed. The models are
 trained on the GPU, and GPU arithmetic is not bit-reproducible: sums are accumulated in a different order from run to
 run, the differences are tiny at first and grow during training. In a short test, two runs on the CPU (`--device cpu`)
-with the same seed gave identical weights, and two runs on the GPU did not. CPU training is several times slower and
-was not used for the paper.
+with the same seed gave identical weights, and two runs on the GPU did not. CPU training is slower and was not used
+for the paper.
 
 **For exact reproducibility, use the saved weights in `models/`.** This is what the notebook does as shipped. Every
 number in the paper is computed from them, and they reproduce exactly. A retrained model gives slightly different
