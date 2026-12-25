@@ -46,7 +46,7 @@ Figures 1 to 6 are in [`figures/`](figures) (600 dpi, drawn from the fit with se
 ## Quick start
 
 ```bash
-git clone https://github.com/vedpiyush93-stack/MEnKF_CDRP.git      # about 330 MB
+git clone https://github.com/vedpiyush93-stack/MEnKF_CDRP.git      # about 210 MB to download
 cd MEnKF_CDRP
 python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
