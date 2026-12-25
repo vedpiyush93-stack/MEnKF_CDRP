@@ -1,0 +1,9 @@
+# Python 3.13.0. Enough for the notebook as shipped and for refitting MEnKF-ANN (RERUN_MENKF).
+# These are the versions the saved results were produced with.
+numpy==2.5.2
+scipy==1.18.1
+matplotlib==3.11.1
+pillow==12.3.0
+nbconvert==7.17.2
+ipykernel==7.4.0
+notebook               # only to open the notebook in a browser

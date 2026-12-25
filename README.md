@@ -1,0 +1,254 @@
+# MEnKF-ANN for cancer drug response prediction
+
+Code, data, trained models and results for the paper
+
+> **A Multi-Arm ANN to Combine Information from Multiple Deep Learners and Attach Uncertainty**
+> Ved Piyush, Gayara Demini Fernando, Ruibo Zhang, M. Ryan Weil, Ranadip Pal and Souparno Ghosh
+
+MEnKF-ANN combines two deep learners for cancer drug response, DeepCDR and DualGCN, and gives every prediction a 95 %
+prediction interval. Four small neural networks read the embeddings of the two deep learners; a matrix ensemble
+Kalman filter fits the four networks and their model-averaging weights together.
+
+Everything is in this repository: the raw data, the code, the trained base models, their embeddings, all 20 MEnKF-ANN
+fits, and the tables and figures of the paper. **One notebook, [`MEnKF_CDRP.ipynb`](MEnKF_CDRP.ipynb), goes from the data
+to every table and figure.** As shipped it loads the saved results and takes about 20 seconds. Four switches at its top
+rerun any step.
+
+## Results
+
+Performance on the 3,500 test rows, mean ± standard deviation over 10 seeds (Tables 1 and 3 of the paper):
+
+| | RMSPE | Coverage of the 95 % intervals | Width | ρ |
+|---|---|---|---|---|
+| Scenario 1: all omics | 1.288 ± 0.007 | 95.88 ± 0.45 % | 5.50 ± 0.17 | 0.893 ± 0.001 |
+| Scenario 2: methylation and copy number only | 1.286 ± 0.008 | 95.24 ± 0.63 % | 5.38 ± 0.26 | 0.894 ± 0.001 |
+
+Model-averaging weights, mean ± standard deviation over 10 seeds (Tables 2 and 4):
+
+| | DeepCDR | DualGCN |
+|---|---|---|
+| Scenario 1 | 0.41 ± 0.08 | 0.59 ± 0.08 |
+| Scenario 2 | 0.51 ± 0.09 | 0.49 ± 0.09 |
+
+Figures 1 to 6 are in [`figures/`](figures) (600 dpi, drawn from the fit with seed 1).
+
+## Quick start
+
+```bash
+git clone https://github.com/vedpiyush93-stack/MEnKF_CDRP.git      # about 330 MB
+cd MEnKF_CDRP
+python3.13 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+jupyter notebook MEnKF_CDRP.ipynb                                   # then Run > Run All Cells
+```
+
+Without a browser: `jupyter nbconvert --to notebook --execute --inplace MEnKF_CDRP.ipynb`.
+
+The notebook prints the four tables above and shows the six figures. Nothing is trained unless a switch is turned on.
+
+## The pipeline
+
+| Step | Script | Reads | Writes (saved in the repository) |
+|---|---|---|---|
+| 1. Data | `prep.py` | `raw/` | `data/prep.npz` |
+| 2. Base models: train DeepCDR and DualGCN on D_dom | `base_models.py` | `data/prep.npz` | `models/` |
+| 3. Embeddings of the D_tar rows | `build_arms.py` | `models/`, `data/local_rows.npz` | `embeddings/arms.npz` |
+| 4. MEnKF-ANN: 10 seeds × 2 scenarios | `menkf.py` | `embeddings/arms.npz` | `results/` |
+| 5. Tables and figures | notebook, `figures.py` | `results/` | `figures/` |
+
+The data are 86,530 (drug, cell line, log IC50) rows: 208 drugs, 525 cell lines.
+
+| Set | Rows | Used for |
+|---|---|---|
+| D_dom, training | 55,371 | training DeepCDR and DualGCN |
+| D_dom, validation | 13,843 | early stopping of DeepCDR and DualGCN |
+| D_tar, first 13,816 rows | 13,816 | fitting MEnKF-ANN |
+| D_tar, last 3,500 rows | 3,500 | testing MEnKF-ANN (all reported numbers) |
+
+The base models never see D_tar.
+
+## Rerunning any step
+
+Set a switch to `True` in the first code cell of the notebook and run all cells. Reruns are written to `rerun/` and
+never overwrite the saved files. The notebook then prints how far the rerun is from the saved result.
+
+| Switch | What it does | Needs | Time on our machine | What we got |
+|---|---|---|---|---|
+| `RERUN_MENKF` | refits MEnKF-ANN: 10 seeds × 2 scenarios | `requirements.txt` | 4 minutes (8 processes); 12 minutes with the numpy of `requirements-base.txt` | identical to the saved fits (difference 0) |
+| `CHECK_BASE` | loads the saved DeepCDR and DualGCN weights and recomputes the embeddings | `requirements-base.txt` | 2 minutes | identical to the saved embeddings (difference 0) |
+| `REBUILD_DATA` | rebuilds `data/prep.npz` from `raw/` | `requirements-base.txt` | under a minute | identical to the saved file |
+| `RETRAIN_BASE` | retrains DeepCDR and DualGCN, re-extracts the embeddings, refits MEnKF-ANN | `requirements-base.txt` | about 40 minutes on the GPU | a retrained model is not identical to the saved one (see [Reproducibility](#reproducibility)) |
+
+To use a switch that needs TensorFlow, install `requirements-base.txt` instead (see [Environment](#environment)) and start
+the notebook from that environment. It runs everything.
+
+### The same steps from the command line
+
+```bash
+python prep.py                                                          # 1. data  -> rerun/data/prep.npz
+python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 --outdir rerun/models   # 2. DeepCDR
+python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 --outdir rerun/models   # 2. DualGCN
+python build_arms.py rerun/models rerun/embeddings/arms.npz              # 3. embeddings
+python menkf.py --scenario all --seed 1                                  # 4. one MEnKF-ANN fit -> rerun/results
+python -c "import menkf; menkf.run_all(outdir='rerun/results')"          # 4. all 20 fits
+python -c "import figures; figures.make('rerun/results', 'rerun/figures')"   # 5. figures
+```
+
+`--scenario all` is Scenario 1 and `--scenario abl` is Scenario 2.
+
+## What is in each folder
+
+| Path | Content |
+|---|---|
+| `MEnKF_CDRP.ipynb` | the notebook: data → base models → embeddings → MEnKF-ANN → Tables 1 to 4 → Figures 1 to 6 |
+| `menkf.py` | MEnKF-ANN: the filter, the stopping rule, the prediction intervals |
+| `base_models.py` | DeepCDR and DualGCN with 100-dimensional embeddings: training, or loading saved weights |
+| `build_arms.py` | puts the embeddings into the four arms of each scenario |
+| `figures.py` | draws Figures 1 to 6 |
+| `prep.py` | builds `data/prep.npz` from `raw/` |
+| `raw/` | the raw input files (27 MB) |
+| `data/prep.npz` | every input of the base models (96 MB) |
+| `data/local_rows.npz` | the order of the D_tar rows used in the paper |
+| `models/` | trained weights of DeepCDR and DualGCN (`*.weights.h5`) and their training records (`*.json`) |
+| `embeddings/arms.npz` | the four 100-dimensional embeddings of every D_tar row, for both scenarios |
+| `results/` | the 20 MEnKF-ANN fits: metrics and the path of every update (`*.json`), test predictions and interval limits (`*.npz`), and the fitted ensembles of seed 1 (`*_ensemble.npy`) |
+| `figures/` | Figures 1 to 6 of the paper, 600 dpi |
+| `environment/` | the full package list of the environment the base models were trained in |
+
+### Raw data (`raw/`)
+
+| File | Content | Source |
+|---|---|---|
+| `drugs_cell_lines_ic50.csv` | log IC50 of every (drug, cell line) pair | GDSC |
+| `drugs_smile_strings.csv`, `gdsc_drug_list.csv` | SMILES string and PubChem id of every drug | GDSC, PubChem |
+| `drug_gcn_features.pickle`, `drug_gcn_normalized_adj_mats.pickle` | molecular graph of every drug: 75 features per atom, and the normalised adjacency matrix | computed from the SMILES strings |
+| `omics_lookup_models.zip` | gene expression, methylation, mutation and copy number of every cell line, stored as Keras look-up models | CCLE |
+| `common_genes.pickle`, `PPI_network.txt` | the 691 genes used by DualGCN and their protein-protein interaction network | STRING |
+| `D_dom_pairs.csv`, `D_tar_pairs.csv` | which (cell line, drug) pairs are in D_dom and which in D_tar | this study |
+
+### Processed data (`data/prep.npz`)
+
+| Array | Shape | Content |
+|---|---|---|
+| `drug_feat`, `drug_adj` | (208, 100, 75), (208, 100, 100) | atom features and adjacency matrix of each drug |
+| `expr`, `methy`, `mut`, `cnv` | (525, 691), (525, 808), (525, 34673), (525, 691) | omics profiles of each cell line |
+| `expr_ppi`, `cnv_ppi` | (525, 691) | expression and copy number multiplied by the gene-gene adjacency matrix (DualGCN) |
+| `drugs`, `cells` | 208, 525 | drug ids and cell-line ids |
+| `train_d`, `train_c`, `train_y` | 55,371 | drug index, cell-line index and log IC50 of the D_dom training rows |
+| `valid_d`, `valid_c`, `valid_y` | 13,843 | the same for the D_dom validation rows |
+| `test_d`, `test_c`, `test_y` | 17,316 | the same for the D_tar rows |
+
+## Settings
+
+MEnKF-ANN (`menkf.PAPER`, Section 4 of the paper):
+
+| Setting | Value |
+|---|---|
+| Ensemble size N | 3000 |
+| σ²_fudge | 0.02 |
+| σ²_ANNs | 0.1 |
+| σ²_AvgWeights | 0.25 |
+| σ²_TargetVar | 0.01 |
+| Batch size | 2500 rows |
+| Each of the four networks | 100 inputs → 8 hidden units → 1 output |
+| Stopping rule | stop when the training RMSE has not improved by at least 1 % over 6 successive updates; report the update with the lowest training RMSE |
+| Seeds | 1 to 10, for each scenario |
+
+The four arms:
+
+| Scenario | Arm 1 | Arm 2 | Arm 3 | Arm 4 |
+|---|---|---|---|---|
+| 1 (`all`) | DeepCDR drug | DeepCDR multi-omics (methylation, mutation and expression combined) | DualGCN drug | DualGCN multi-omics (copy number and expression combined) |
+| 2 (`abl`) | DeepCDR drug | DeepCDR methylation | DualGCN drug | DualGCN copy number |
+
+Base models. DeepCDR and DualGCN are used with these modifications, so that every embedding has 100 dimensions and no
+dimension reduction is needed:
+
+- every drug and omics sub-network ends in a 100-unit layer (batch normalization, then tanh);
+- the omics sub-networks of each model are combined by one more such layer;
+- linear read-outs of the response from these embeddings are added to the training loss as auxiliary terms (weight 0.5);
+- the gene-expression input of DeepCDR is standardized.
+
+| Base model | Batch | Learning rate | Epochs run | Best epoch | RMSE, D_dom validation | RMSE, D_tar | Pearson, D_tar |
+|---|---|---|---|---|---|---|---|
+| DeepCDR | 1024 | 0.001 | 100 | 60 | 1.188 | 1.168 | 0.923 |
+| DualGCN | 4096 | 0.002 | 79 | 29 | 1.427 | 1.413 | 0.868 |
+
+Both were trained once with seed 0. The weights of the best epoch are saved in `models/`.
+
+## Environment
+
+Two environments were used. The exact versions are pinned in the two requirement files.
+
+| | Used for | Python | Main packages |
+|---|---|---|---|
+| `requirements.txt` | MEnKF-ANN, tables, figures, notebook | 3.13.0 | numpy 2.5.2, scipy 1.18.1, matplotlib 3.11.1 |
+| `requirements-base.txt` | DeepCDR and DualGCN (it also runs everything else) | 3.11.15 | tensorflow 2.15.1, tensorflow-metal 1.1.0, keras 2.15.0, numpy 1.26.4, scipy 1.17.1 |
+
+```bash
+# everything, including the base models
+python3.11 -m venv .venv-base && source .venv-base/bin/activate
+pip install -r requirements-base.txt
+jupyter notebook MEnKF_CDRP.ipynb
+```
+
+`environment/base-models-python3.11.15-freeze.txt` lists every package of the environment the base models were trained
+in. `tensorflow-metal` is the Apple GPU backend and is installed on Apple-silicon Macs only. On other machines
+TensorFlow uses its own CPU or GPU backend; add `--device cpu` to the `base_models.py` commands to force the CPU.
+
+Hardware and system used for every number in the paper:
+
+| | |
+|---|---|
+| Computer | MacBook Pro (Mac16,5) |
+| Chip | Apple M4 Max: 16 CPU cores (12 performance, 4 efficiency), 40-core GPU |
+| Memory | 128 GB |
+| System | macOS 27.2.1 |
+| Base models | trained on the GPU (tensorflow-metal) |
+| MEnKF-ANN | CPU, numpy with Apple's Accelerate library |
+
+## Reproducibility
+
+Every random number is drawn from a seed. This is what we checked, and what we found:
+
+| Check | Result |
+|---|---|
+| MEnKF-ANN refitted on the same machine, same environment | identical: every prediction and interval limit of all 20 fits (difference 0) |
+| MEnKF-ANN refitted in a new environment built from `requirements.txt` | identical (difference 0) |
+| Notebook run in a new environment built from `requirements-base.txt`, with `RERUN_MENKF`, `CHECK_BASE` on | runs without error; results in the next two rows |
+| MEnKF-ANN refitted with the other environment (numpy 1.26.4 instead of 2.5.2) | same tables; every fit stops at the same update; predictions and interval limits differ by at most 1.4e-12 |
+| Saved base-model weights loaded again, embeddings recomputed | identical to `embeddings/arms.npz` (difference 0) |
+| `data/prep.npz` rebuilt from `raw/` | identical |
+| Base models retrained with the same seed on the GPU | **not identical**, see below |
+
+**Base models.** A retrained base model does not land on the saved one, even with the same seed. The models are
+trained on the GPU, and GPU arithmetic is not bit-reproducible: sums are accumulated in a different order from run to
+run, the differences are tiny at first and grow during training. In a short test, two runs on the CPU (`--device cpu`)
+with the same seed gave identical weights, and two runs on the GPU did not. CPU training is several times slower and
+was not used for the paper.
+
+**For exact reproducibility, use the saved weights in `models/`.** This is what the notebook does as shipped. Every
+number in the paper is computed from them, and they reproduce exactly. A retrained model gives slightly different
+embeddings, and so the MEnKF-ANN results can change slightly. We retrained DeepCDR with the same seed on the same
+machine and stopped after 72 of the 100 epochs; it followed the saved run closely but not exactly:
+
+| Epoch | Saved model: validation RMSE | Retrained model: validation RMSE |
+|---|---|---|
+| 1 | 3.3318 | 3.3263 |
+| 30 | 1.3502 | 1.3846 |
+| 60 | 1.2049 | 1.2290 |
+
+**Other machines.** We ran everything on the machine above only. On another computer, operating system, numpy version
+or linear-algebra library, the MEnKF-ANN results can differ in the last digits, because floating-point sums are
+rounded differently. The differences between seeds (the ± in the tables) are far larger than this.
+
+## Using a trained MEnKF-ANN
+
+```python
+import numpy as np, menkf
+ens = np.load("results/all_seed1_ensemble.npy")              # 3000 members x 3276 parameters, Scenario 1, seed 1
+X_train, y_train, X_test, y_test = menkf.load("embeddings/arms.npz", "all")   # X_*: the four embeddings of the rows
+pred, lower, upper = menkf.predict(ens, X_test)              # prediction and 95 % interval of every test row
+```
+
+Questions: please open an issue in this repository.

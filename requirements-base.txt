@@ -1,0 +1,15 @@
+# Python 3.11.15. Everything, including retraining or reloading DeepCDR and DualGCN (RETRAIN_BASE, CHECK_BASE).
+# These are the versions the saved base models were trained with.
+tensorflow==2.15.1
+tensorflow-metal==1.1.0 ; sys_platform == "darwin" and platform_machine == "arm64"   # Apple GPU
+keras==2.15.0
+h5py==3.16.0
+numpy==1.26.4
+scipy==1.17.1
+pandas==3.0.6          # prep.py only
+scikit-learn==1.9.1    # prep.py only
+matplotlib
+pillow
+nbconvert
+ipykernel
+notebook               # only to open the notebook in a browser
