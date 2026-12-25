@@ -183,7 +183,10 @@ every embedding has 100 dimensions and no dimension reduction is needed:
 
 - every drug and omics sub-network ends in a 100-unit layer (batch normalization, then tanh);
 - the omics sub-networks of each model are combined by one more such layer;
-- linear read-outs of the response from these embeddings are added to the training loss as auxiliary terms (weight 0.5);
+- an auxiliary loss is added during training (weight 0.5): besides the model's usual prediction, each omics embedding
+  together with the drug embedding must also predict the response through a plain linear layer. This makes every
+  embedding informative on its own, which is what the small networks of MEnKF-ANN read. The linear layers are used
+  in training only;
 - the gene-expression input of DeepCDR is standardized.
 
 | Base model | Batch | Learning rate | Epochs run | Best epoch | RMSE, D_dom validation | RMSE, D_tar | Pearson, D_tar |
