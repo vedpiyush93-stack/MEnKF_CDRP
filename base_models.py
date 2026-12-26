@@ -2,7 +2,7 @@
 
     python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 --outdir rerun/models   # train DeepCDR
     python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 --outdir rerun/models   # train DualGCN
-                                                                               # (the settings of the paper)
+                                                                               # (the settings of the saved models)
     python base_models.py --model cdr --device cpu --eval-weights models/cdr_seed0.weights.h5 --outdir rerun/check
                                                                                # load trained weights, write embeddings
 
@@ -30,7 +30,7 @@ Differences from the published DeepCDR and DualGCN
     convolution is evaluated as a sparse product (the input is 0/1 with ~49 ones in 34,673). At inference this
     is the same function; in training, batch normalisation and dropout then act once per distinct drug / cell
     line of the mini-batch, not once per row
-  * large mini-batches (in the paper 1024 for DeepCDR and 4096 for DualGCN); the Adam learning rate rises linearly
+  * large mini-batches (1024 for DeepCDR and 4096 for DualGCN in the saved models); the Adam learning rate rises linearly
     over --warmup epochs to --lr and then follows a cosine decay to --lr-min at the last epoch
   * after training, the batch-norm statistics are re-estimated in one dropout-free pass over all training rows
     (--recal-bn 1): the running averages kept during training lag behind the weights, and the embeddings

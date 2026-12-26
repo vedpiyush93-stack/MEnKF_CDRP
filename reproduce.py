@@ -1,0 +1,87 @@
+"""Reproduce the tables and figures of the paper with one command.
+
+    python reproduce.py              # Tables 1 to 4 from the saved fits in results/                    (a second)
+    python reproduce.py --refit      # refit MEnKF-ANN (10 seeds x 2 scenarios), redraw Figures 1 to 6,
+                                     # and compare everything with the saved files                      (2 minutes)
+    python reproduce.py --from-raw   # the same, starting from the raw files: data -> embeddings from the
+                                     # saved DeepCDR and DualGCN weights -> fits -> tables and figures  (needs TensorFlow)
+    python reproduce.py --results rerun/results      # the tables of any other folder of fits (seeds 1 to 10)
+
+A rerun never overwrites a saved file: everything it produces goes to rerun/.
+"""
+import argparse, importlib.util, json, subprocess, sys
+import numpy as np
+import menkf
+
+SEEDS = range(1, 11)
+COLUMNS = ["RMSPE", "Coverage (%)", "Width", "ρ", "DeepCDR weight", "DualGCN weight"]
+PRINTED = {   # Tables 1 to 4 as printed in the paper, in the order of COLUMNS
+    "all": ["1.285 ± 0.008", "96.35 ± 0.72", "5.72 ± 0.39", "0.894 ± 0.002", "0.48 ± 0.17", "0.52 ± 0.17"],
+    "abl": ["1.288 ± 0.008", "95.80 ± 0.66", "5.49 ± 0.23", "0.893 ± 0.001", "0.46 ± 0.14", "0.54 ± 0.14"]}
+
+
+def tables(results="results"):
+    """Tables 1 to 4: mean ± standard deviation over the 10 seeds, rounded as in the paper.
+    The weight of a base model is the sum of the model-averaging weights of its two networks."""
+    out = {}
+    for sc in menkf.SCENARIOS:
+        fits = [json.load(open(f"{results}/{sc}_seed{s}.json"))["best"] for s in SEEDS]
+        w = np.array([f["weights"] for f in fits])
+        columns = [(np.array([f["rmse"] for f in fits]), 3), (100 * np.array([f["coverage"] for f in fits]), 2),
+                   (np.array([f["width"] for f in fits]), 2), (np.array([f["pearson"] for f in fits]), 3),
+                   (w[:, 0] + w[:, 1], 2), (w[:, 2] + w[:, 3], 2)]
+        out[sc] = [f"{v.mean():.{d}f} ± {v.std(ddof=1):.{d}f}" for v, d in columns]
+    return out
+
+
+def difference(results, saved="results"):
+    """Largest absolute difference between two sets of fits, over every test prediction and interval limit."""
+    return max(float(np.abs(np.load(f"{results}/{sc}_seed{s}.npz")[k] - np.load(f"{saved}/{sc}_seed{s}.npz")[k]).max())
+               for sc in menkf.SCENARIOS for s in SEEDS for k in ("pred", "lower", "upper"))
+
+
+def py(*args):
+    print("\n$ python " + " ".join(args), flush=True)
+    if subprocess.call([sys.executable, *args]):
+        sys.exit("failed: python " + " ".join(args))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description="Reproduce the tables and figures of the paper.")
+    p.add_argument("--refit", action="store_true", help="refit the 20 MEnKF-ANN fits and redraw the figures")
+    p.add_argument("--from-raw", action="store_true", help="first rebuild the data and the embeddings too (needs TensorFlow)")
+    p.add_argument("--results", default=None, help="only print the tables of the fits in this folder")
+    p.add_argument("--workers", type=int, default=None, help="fits run at the same time; each needs about 2.6 GB "
+                                                             "(default: half the cores)")
+    a = p.parse_args()
+    arms, results = "embeddings/arms.npz", a.results or "results"
+    if a.from_raw:
+        if importlib.util.find_spec("tensorflow") is None:
+            sys.exit("--from-raw needs TensorFlow: use the environment of requirements-base.txt (see the README)")
+        py("prep.py")                                             # raw/ -> rerun/data/prep.npz
+        for m in ("cdr", "gcn"):                                  # saved weights -> embeddings of the D_tar rows
+            py("base_models.py", "--model", m, "--device", "cpu", "--data", "rerun/data/prep.npz",
+               "--eval-weights", f"models/{m}_seed0.weights.h5", "--outdir", "rerun/check")
+        arms = "rerun/embeddings/arms.npz"
+        py("build_arms.py", "rerun/check", arms)
+    if a.refit or a.from_raw:
+        results = "rerun/results"
+        print(f"\nrefitting MEnKF-ANN on {arms}: 10 seeds x 2 scenarios", flush=True)
+        menkf.run_all(arms=arms, outdir=results, workers=a.workers)
+
+    T = tables(results)
+    print(f"\nTables 1 to 4. The 3,500 test rows, mean ± standard deviation over 10 seeds (fits in {results}/)\n")
+    print(" " * 40 + "".join(f"{c:<16}" for c in COLUMNS) + "as in the paper")
+    for sc, name in menkf.SCENARIOS.items():
+        print(f"{name:<40}" + "".join(f"{v:<16}" for v in T[sc]) + ("yes" if T[sc] == PRINTED[sc] else "NO"))
+    ok = T == PRINTED
+    print("\nTables 1 to 4 equal the tables printed in the paper:", "yes" if ok else "NO")
+
+    if a.refit or a.from_raw:
+        import figures
+        new = figures.make(results, "rerun/figures", seed=1)
+        same = sum(open(x, "rb").read() == open(y, "rb").read() for x, y in zip(new, figures.paths("figures")))
+        print(f"Refits against the saved fits, every test prediction and interval limit of the 20 fits: "
+              f"largest difference {difference(results):.1e}")
+        print(f"Figures 1 to 6 redrawn in rerun/figures: {same} of {len(new)} byte-identical to the saved files in figures/")
+    sys.exit(0 if ok or a.results else 1)

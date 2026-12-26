@@ -155,7 +155,7 @@ def run(scenario, seed, arms="embeddings/arms.npz", outdir="rerun/results", save
     if save_ensemble:
         np.save(tag + "_ensemble.npy", best_ens)                   # the reported ensemble, N x 3276
     if verbose:
-        print(f"{scenario} seed {seed}: stopped after {len(history)} updates, reported update {best['update']}; test RMSE "
+        print(f"{scenario} seed {seed}: stopped after {len(history)} updates, reported update {best['update']}; test RMSPE "
               f"{best['rmse']:.3f}, rho {best['pearson']:.3f}, coverage {100 * best['coverage']:.2f} %, width {best['width']:.2f} "
               f"({best['seconds']} s)", flush=True)
     return best
@@ -171,7 +171,7 @@ def run_all(arms="embeddings/arms.npz", outdir="rerun/results", scenarios=("all"
         jobs = [pool.submit(run, sc, s, arms, outdir, s == 1, False, **settings) for sc in scenarios for s in seeds]
         for j in as_completed(jobs):
             b = j.result()
-            print(f"{b['scenario']} seed {b['seed']:2d}: {b['updates']} updates, test RMSE {b['rmse']:.3f}, "
+            print(f"{b['scenario']} seed {b['seed']:2d}: {b['updates']} updates, test RMSPE {b['rmse']:.3f}, "
                   f"coverage {100 * b['coverage']:.2f} %, width {b['width']:.2f} ({b['seconds']} s)", flush=True)
 
 
