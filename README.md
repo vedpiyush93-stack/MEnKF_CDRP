@@ -150,7 +150,7 @@ seed 1 for both scenarios.
 | `prep.py` | builds `data/prep.npz` from `raw/` |
 | `raw/` | the raw input files (27 MB) |
 | `data/prep.npz` | every input of the base models (95 MB) |
-| `data/local_rows.npz` | the order of the D_tar rows used in the paper |
+| `data/local_rows.npz` | the order of the D_tar rows used in the paper (`perm`): the first 13,816 train MEnKF-ANN, the last 3,500 are the test rows |
 | `models/` | DeepCDR and DualGCN: trained weights (`*.weights.h5`), training records (`*.json`), predictions on the D_dom training, D_dom validation and D_tar rows (`*.pred_*.npy`) and the embeddings of the D_tar rows (`*.emb_test.npz`) |
 | `embeddings/arms.npz` | the four 100-dimensional embeddings of every D_tar row, for both scenarios |
 | `results/` | the 20 MEnKF-ANN fits: metrics and the path of every update (`*.json`), test predictions and interval limits (`*.npz`), and the fitted ensembles of seed 1 (`*_ensemble.npy`) |
@@ -163,6 +163,11 @@ The raw data were taken from the DeepCDR and DualGCN repositories linked at the 
 GDSC, CCLE, PubChem and STRING databases. We only changed the file formats. Please cite the two papers and these
 databases when you use the data.
 
+Two inputs are fixed and are not produced by any script or seed in this repository: the division of the 86,530 rows
+into D_dom and D_tar (`raw/D_dom_pairs.csv`, `raw/D_tar_pairs.csv`), and the order of the D_tar rows, which decides
+the 13,816 rows that train MEnKF-ANN and the 3,500 test rows (`perm` in `data/local_rows.npz`). Both were drawn once
+when the study began, and every rerun starts from them.
+
 | File | Content | Taken from | Database |
 |---|---|---|---|
 | `drugs_cell_lines_ic50.csv` | log IC50 of every (drug, cell line) pair | DeepCDR repository | GDSC |
@@ -172,7 +177,7 @@ databases when you use the data.
 | `omics_lookup_models.zip` | omics profiles of every cell line, stored as Keras look-up models: methylation and mutation; gene expression and copy number | DeepCDR repository; DualGCN repository | CCLE |
 | `common_genes.pickle` | the 691 of DualGCN's 697 genes that we use for expression and copy number | DualGCN repository | |
 | `PPI_network.txt` | protein-protein interaction network of the genes (unchanged file) | DualGCN repository | STRING |
-| `D_dom_pairs.csv`, `D_tar_pairs.csv` | which (cell line, drug) pairs are in D_dom and which in D_tar | this study | |
+| `D_dom_pairs.csv`, `D_tar_pairs.csv` | which (cell line, drug) pairs are in D_dom and which in D_tar; `Cell_Line` is the DepMap id of the cell line and `Drug_ID` the PubChem id of the drug | this study | |
 
 ### Processed data (`data/prep.npz`)
 
@@ -289,6 +294,7 @@ Every random number is drawn from a seed. This is what we checked, and what we f
 | MEnKF-ANN refitted with the other environment (numpy 1.26.4 instead of 2.5.2) | same tables; every fit stops at the same update; predictions and interval limits differ by at most 2.7e-12 |
 | Saved base-model weights loaded again, embeddings recomputed | identical to `embeddings/arms.npz` (difference 0) |
 | `data/prep.npz` rebuilt from `raw/` | identical |
+| Division into D_dom and D_tar, and the order of the D_tar rows | given as files (`raw/D_*_pairs.csv`, `data/local_rows.npz`); they cannot be drawn again |
 | Base models retrained with the same seed on the GPU | **not identical**, see below |
 
 **Base models.** A retrained base model does not land on the saved one, even with the same seed. The models are

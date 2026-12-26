@@ -12,7 +12,7 @@ The prediction of a member is  sum_k s_k f_k(x)  with s = softmax(logits).
 
 Everything random is drawn from the seed, so a fit is reproduced by running it again.
 """
-import argparse, json, os, random, time
+import argparse, json, multiprocessing, os, random, time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 from scipy.stats import pearsonr
@@ -166,7 +166,8 @@ def run_all(arms="embeddings/arms.npz", outdir="rerun/results", scenarios=("all"
     workers = workers or max(1, (os.cpu_count() or 2) // 2)
     for v in ("OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ.setdefault(v, "2")                              # threads per worker; the results do not depend on it
-    with ProcessPoolExecutor(workers) as pool:
+    fresh = multiprocessing.get_context("spawn")                 # new processes, so that the thread limit holds on every system
+    with ProcessPoolExecutor(workers, mp_context=fresh) as pool:
         jobs = [pool.submit(run, sc, s, arms, outdir, s == 1, False, **settings) for sc in scenarios for s in seeds]
         for j in as_completed(jobs):
             b = j.result()

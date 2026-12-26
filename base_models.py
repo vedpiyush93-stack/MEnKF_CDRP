@@ -3,7 +3,7 @@
     python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 --outdir rerun/models   # train DeepCDR
     python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 --outdir rerun/models   # train DualGCN
                                                                                # (the settings of the paper)
-    python base_models.py --model cdr --device cpu --recal-bn 0 --eval-weights models/cdr_seed0.weights.h5 --outdir check
+    python base_models.py --model cdr --device cpu --eval-weights models/cdr_seed0.weights.h5 --outdir rerun/check
                                                                                # load trained weights, write embeddings
 
 Trains on the 55,371 training rows of D_dom, stops on the 13,843 validation rows, and writes to --outdir:
@@ -34,7 +34,8 @@ Differences from the published DeepCDR and DualGCN
     over --warmup epochs to --lr and then follows a cosine decay to --lr-min at the last epoch
   * after training, the batch-norm statistics are re-estimated in one dropout-free pass over all training rows
     (--recal-bn 1): the running averages kept during training lag behind the weights, and the embeddings
-    produced at inference then differ from the ones the network was trained on
+    produced at inference then differ from the ones the network was trained on. Saved weights already hold the
+    re-estimated statistics, so with --eval-weights the pass is not repeated unless --recal-bn 1 is given
 The loss is the mean squared error; training stops on the validation loss and the best epoch is restored.
 
 Seeds are set everywhere. On a CPU a rerun gives the same weights; GPU arithmetic is not bit-reproducible, so a
@@ -63,8 +64,10 @@ p.add_argument("--max-steps", type=int, default=0, help="timing run: this many s
 p.add_argument("--limit-batches", type=int, default=0, help="smoke test")
 p.add_argument("--eval-weights", default=None, help="skip training: load these weights and write predictions/embeddings")
 p.add_argument("--check-sparse", action="store_true", help="compare the sparse mutation convolution with Conv2D and exit")
-p.add_argument("--recal-bn", type=int, default=1, help="1: re-estimate the batch-norm statistics on the training rows after training")
+p.add_argument("--recal-bn", type=int, default=None, help="1: re-estimate the batch-norm statistics on the training rows (default: 1 after training, 0 with --eval-weights)")
 a = p.parse_args()
+if a.recal_bn is None:
+    a.recal_bn = 0 if a.eval_weights else 1
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 import tensorflow as tf
 # TensorFlow 2.15 now and then crashes in this graph clean-up pass when it first builds these models; without the pass
@@ -284,9 +287,17 @@ if not a.eval_weights:
     model.load_weights(out + ".best.weights.h5")
 res = {"model": a.model, "seed": a.seed, "batch": a.batch, "lr": a.lr, "epochs_run": len(hist.history["loss"]),
        "best_epoch": int(np.argmin(hist.history["val_ic50_loss"])) + 1, "minutes": mins, "aux": a.aux, "history": hist.history}
-if a.eval_weights and os.path.exists(out + ".json"):     # re-evaluation of a trained model: keep its training record
-    old = json.load(open(out + ".json"))
-    res.update({k: old[k] for k in ("batch", "lr", "epochs_run", "best_epoch", "minutes", "aux", "history") if k in old})
+if a.eval_weights:                                       # re-evaluation of a trained model: keep its training record,
+    keep = ["batch", "lr", "epochs_run", "best_epoch", "minutes", "aux", "history"]   # which is the .json beside the weights
+    if not a.recal_bn:                                   # weights used as saved: what was recorded about them still holds
+        keep += ["valid_rmse_before_bn_reestimation", "bn_reestimation"]
+    beside = a.eval_weights[:-len(".weights.h5")] + ".json" if a.eval_weights.endswith(".weights.h5") else out + ".json"
+    record = [f for f in (beside, out + ".json") if os.path.exists(f)]
+    if record:
+        old = json.load(open(record[0]))
+        res.update({k: old[k] for k in keep if k in old})
+    else:                                                # no record of how these weights were trained
+        res.update({k: None for k in ("batch", "lr", "epochs_run", "best_epoch", "minutes", "history")})
 
 
 def sublayers(l, acc):
@@ -336,6 +347,7 @@ for split in ("train", "valid", "test"):
 res["fingerprint"] = repr(float(sum(np.abs(w).astype("float64").sum() for w in model.get_weights())))
 json.dump(res, open(out + ".json", "w"), default=float)
 print("FINGERPRINT sum|weights| =", res["fingerprint"], "valid RMSE =", repr(res["valid_rmse"]), flush=True)
-print(f"DONE {a.model}: {res['epochs_run']} epochs (best {res['best_epoch']}) in {mins:.1f} min; train RMSE {res['train_rmse']:.4f}; "
+how = f"weights of {a.eval_weights}" if a.eval_weights else f"{res['epochs_run']} epochs (best {res['best_epoch']}) in {mins:.1f} min"
+print(f"DONE {a.model}: {how}; train RMSE {res['train_rmse']:.4f}; "
       f"valid RMSE {res['valid_rmse']:.4f} r {res['valid_pearson']:.4f}; D_tar RMSE {res['test_rmse']:.4f} r {res['test_pearson']:.4f}; "
       f"linear read-outs (drug + each omics emb) valid {np.round(res['valid_aux_rmse'], 3)} D_tar {np.round(res['test_aux_rmse'], 3)}", flush=True)
