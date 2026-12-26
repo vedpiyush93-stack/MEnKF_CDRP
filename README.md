@@ -290,8 +290,8 @@ The base models and the data come from their authors' public repositories. Pleas
 
 | | Paper | Repository |
 |---|---|---|
-| DeepCDR | Liu, Hu, Jiang and Zhou. *Bioinformatics* 36 (Supplement 2), i911–i918, 2020 | [kimmo1019/DeepCDR](https://github.com/kimmo1019/DeepCDR) |
-| DualGCN | Ma, Liu, Li, Zhou, Jiang and Zhang. *BMC Bioinformatics* 23 (Suppl. 4), 129, 2022 | [horsedayday/DualGCN](https://github.com/horsedayday/DualGCN) |
+| DeepCDR | Liu, Hu, Jiang and Zhou. *Bioinformatics* 36, i911–i918, 2020 | [kimmo1019/DeepCDR](https://github.com/kimmo1019/DeepCDR) |
+| DualGCN | Ma, Liu, Li, Zhou, Jiang and Zhang. *BMC Bioinformatics* 23, 1–13, 2022 | [horsedayday/DualGCN](https://github.com/horsedayday/DualGCN) |
 
 The code is released under the [MIT License](LICENSE). The files in `raw/` and `data/` remain under the terms of their
 sources ([Data](docs/data.md#license-of-the-data)).
