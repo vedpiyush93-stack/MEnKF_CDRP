@@ -281,4 +281,10 @@ X_train, y_train, X_test, y_test = menkf.load("embeddings/arms.npz", "all")   # 
 pred, lower, upper = menkf.predict(ens, X_test)              # prediction and 95 % interval of every test row
 ```
 
+## License
+
+The code in this repository is released under the MIT License (see `LICENSE`). The files in `raw/` and the arrays
+built from them in `data/` come from the DeepCDR and DualGCN repositories and from GDSC, CCLE, PubChem and STRING
+(see the tables above); they remain under the terms of their sources.
+
 Questions: please open an issue in this repository.
