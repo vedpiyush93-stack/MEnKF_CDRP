@@ -41,6 +41,10 @@ Model-averaging weights, mean ± standard deviation over 10 seeds (Tables 2 and 
 | Scenario 1 | 0.48 ± 0.17 | 0.52 ± 0.17 |
 | Scenario 2 | 0.46 ± 0.14 | 0.54 ± 0.14 |
 
+Read these weights with caution. MEnKF-ANN fits only the weighted sum of the four network outputs, so a weight is not
+determined separately from the size of its network's output. The weights vary with the seed and are not a measure of
+each base model's importance.
+
 Figures 1 to 6 are in [`figures/`](figures) (600 dpi, drawn from the fit with seed 1).
 
 ## Quick start
