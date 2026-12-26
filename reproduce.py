@@ -14,14 +14,15 @@ import numpy as np
 import menkf
 
 SEEDS = range(1, 11)
-COLUMNS = ["RMSPE", "Coverage (%)", "Width", "ρ", "DeepCDR weight", "DualGCN weight"]
-PRINTED = {   # Tables 1 to 4 as printed in the paper, in the order of COLUMNS
+ROWS = ["RMSPE", "Coverage (%)", "Width", "ρ", "Weight of DeepCDR", "Weight of DualGCN"]
+PRINTED = {   # Tables 1 to 4 as printed in the paper, in the order of ROWS
     "all": ["1.285 ± 0.008", "96.35 ± 0.72", "5.72 ± 0.39", "0.894 ± 0.002", "0.48 ± 0.17", "0.52 ± 0.17"],
     "abl": ["1.288 ± 0.008", "95.80 ± 0.66", "5.49 ± 0.23", "0.893 ± 0.001", "0.46 ± 0.14", "0.54 ± 0.14"]}
 
 
 def tables(results="results"):
-    """Tables 1 to 4: mean ± standard deviation over the 10 seeds, rounded as in the paper.
+    """Tables 1 to 4, per scenario in the order of ROWS: mean ± standard deviation over the 10 seeds, rounded as in
+    the paper.
     The weight of a base model is the sum of the model-averaging weights of its two networks."""
     out = {}
     for sc in menkf.SCENARIOS:
@@ -70,10 +71,11 @@ if __name__ == "__main__":
         menkf.run_all(arms=arms, outdir=results, workers=a.workers)
 
     T = tables(results)
-    print(f"\nTables 1 to 4. The 3,500 test rows, mean ± standard deviation over 10 seeds (fits in {results}/)\n")
-    print(" " * 40 + "".join(f"{c:<16}" for c in COLUMNS) + "as in the paper")
-    for sc, name in menkf.SCENARIOS.items():
-        print(f"{name:<40}" + "".join(f"{v:<16}" for v in T[sc]) + ("yes" if T[sc] == PRINTED[sc] else "NO"))
+    print(f"\nTables 1 to 4: mean ± standard deviation over 10 seeds, 3,500 test rows ({results}/)\n")
+    print(f"{'':<21}{'Scenario 1':<18}{'Scenario 2':<18}as in the paper")
+    for i, row in enumerate(ROWS):
+        same = all(T[sc][i] == PRINTED[sc][i] for sc in T)
+        print(f"{row:<21}{T['all'][i]:<18}{T['abl'][i]:<18}{'yes' if same else 'NO'}")
     ok = T == PRINTED
     print("\nTables 1 to 4 equal the tables printed in the paper:", "yes" if ok else "NO")
 
@@ -81,7 +83,7 @@ if __name__ == "__main__":
         import figures
         new = figures.make(results, "rerun/figures", seed=1)
         same = sum(open(x, "rb").read() == open(y, "rb").read() for x, y in zip(new, figures.paths("figures")))
-        print(f"Refits against the saved fits, every test prediction and interval limit of the 20 fits: "
-              f"largest difference {difference(results):.1e}")
-        print(f"Figures 1 to 6 redrawn in rerun/figures: {same} of {len(new)} byte-identical to the saved files in figures/")
+        print(f"Refits against the saved fits (every test prediction and interval limit of the 20 fits):\n"
+              f"    largest difference {difference(results):.1e}")
+        print(f"Figures 1 to 6 redrawn in rerun/figures: {same} of {len(new)} byte-identical to figures/")
     sys.exit(0 if ok or a.results else 1)

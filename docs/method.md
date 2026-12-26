@@ -16,7 +16,7 @@ The settings of Section 4.2 of the paper. In the code they are `menkf.PAPER`.
 | Batch size | | 2500 rows | `batch_size` |
 | Stopping rule | | 6 updates, 1 % | `patience`, `min_delta` |
 
-| | |
+| Item | In the code and the paper |
 |---|---|
 | **Each of the four networks** | 100 inputs → 8 hidden units (linear, no activation function) → 1 output: 817 parameters |
 | **Parameters per ensemble member** | $`d = 4 \times 817 + 5 = 3273`$: the four networks, four model-averaging weights and one variance state. The code stores 3276 columns; the three extra ones are never read and are kept so that a seed gives the saved numbers |

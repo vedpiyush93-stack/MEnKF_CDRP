@@ -59,7 +59,8 @@ package of both.
 | `requirements-base.txt` | DeepCDR and DualGCN (it also runs everything else) | 3.11.15 | tensorflow 2.15.1, tensorflow-metal 1.1.0, keras 2.15.0, numpy 1.26.4, scipy 1.17.1 |
 
 ```bash
-python3.11 -m venv .venv-base && source .venv-base/bin/activate      # everything, including the base models
+# everything, including the base models
+python3.11 -m venv .venv-base && source .venv-base/bin/activate
 pip install -r requirements-base.txt
 ```
 
@@ -69,7 +70,7 @@ environment is activated with `.venv\Scripts\activate`. We ran everything on mac
 
 ## Machine, time and memory
 
-| | |
+| Item | What we used and measured |
 |---|---|
 | Computer | MacBook Pro (Mac16,5), Apple M4 Max: 16 CPU cores (12 performance, 4 efficiency), 40-core GPU, 128 GB |
 | System | macOS 27.2.1 |
