@@ -2,9 +2,11 @@
 
     python prep.py [output file]        # default rerun/data/prep.npz; the result is compared with data/prep.npz
 
-1. the GDSC responses are merged with the drugs' SMILES strings and split 80/20 (seed 42);
-2. the (cell line, drug) pairs of D_dom and D_tar are picked out; D_dom is split 80/20 (seed 42) into the rows that
-   train the base models and the rows that stop their training;
+1. the GDSC responses are merged with the drugs' SMILES strings. An 80/20 split (seed 42) is drawn and put back
+   together, which only fixes the order of the rows;
+2. the (cell line, drug) pairs of D_dom and D_tar are picked out, as listed in raw/D_dom_pairs.csv and
+   raw/D_tar_pairs.csv; D_dom is split 80/20 (seed 42) into the rows that train the base models and the rows that
+   stop their training;
 3. the features are stored once per drug (molecular graph) and once per cell line (four omics profiles), with index
    arrays that say which drug and cell line each row has;
 4. for DualGCN, the normalised gene-gene (STRING) adjacency matrix of the 691 genes is stored (ppi).
@@ -71,8 +73,9 @@ print("unique drugs", len(drugs), "cell lines", len(cells))
 
 with open(D + "drug_gcn_features.pickle", "rb") as f: dfeat = pickle.load(f)
 with open(D + "drug_gcn_normalized_adj_mats.pickle", "rb") as f: dadj = pickle.load(f)
-drug_feat = np.stack([np.asarray(dfeat[d]) for d in drugs]).astype("float16").astype("float32")   # kept at float16 precision
-drug_adj = np.stack([np.asarray(dadj[d]) for d in drugs]).astype("float16").astype("float32")
+drug_feat = np.stack([np.asarray(dfeat[d]) for d in drugs]).astype("float16").astype("float32")   # rounded to float16 precision,
+drug_adj = np.stack([np.asarray(dadj[d]) for d in drugs]).astype("float16").astype("float32")     # as are the omics tables
+                                                                # below: the saved models were trained on these values
 
 def lookup(name, keys):
     m = tf.keras.models.load_model(M + name, compile=False)

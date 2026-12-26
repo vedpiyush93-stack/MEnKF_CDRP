@@ -8,8 +8,9 @@ numpy==1.26.4
 scipy==1.17.1
 pandas==3.0.6          # prep.py only
 scikit-learn==1.9.1    # prep.py only
-matplotlib
-pillow
-nbconvert
-ipykernel
-notebook               # only to open the notebook in a browser
+# the next five only draw the figures and run the notebook; no number of the paper depends on them
+matplotlib==3.11.2
+pillow==13.0.0
+nbconvert==7.18.0
+ipykernel==7.4.0
+notebook==7.7.0        # only to open the notebook in a browser

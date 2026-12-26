@@ -8,12 +8,13 @@
 
 Trains on the 55,371 training rows of D_dom, stops on the 13,843 validation rows, and writes to --outdir:
 <model>_seed<seed>.weights.h5 (weights), .json (training record and metrics), .pred_*.npy (predictions) and
-.emb_test.npz (the embeddings of the 17,316 D_tar rows, which MEnKF-ANN uses).
+.emb_test.npz (the embeddings of the 17,316 D_tar rows, which build_arms.py puts into the form MEnKF-ANN reads).
+While training it also keeps .best.weights.h5, the checkpoint of the best epoch so far.
 
 Differences from the published DeepCDR and DualGCN
   * every modality sub-network ends in a 100-unit layer, batch-normalised and squashed by tanh (emb_*), and the
     omics embeddings are fused by one more such layer (emb_omics) before they meet the drug embedding
-    -> all embeddings have the same dimension and scale, no PCA downstream
+    -> all embeddings have the same dimension and scale, and MEnKF-ANN reads them as they are
   * deep supervision: besides the usual output, a linear read-out  a(drug emb) + b(omics emb)  is trained for
     the fused and for every single omics embedding (loss weight --aux), so the embeddings are directly
     informative about the response
@@ -26,8 +27,11 @@ Differences from the published DeepCDR and DualGCN
     convolutions in place of the four ReLU layers, i.e. it multiplies by the adjacency matrix before each of them
   * speed: a sub-network depends only on the drug or only on the cell line, so it is evaluated once per
     distinct drug / cell line in the mini-batch and the result is gathered per sample; the first mutation
-    convolution is evaluated as a sparse product (the input is 0/1 with ~49 ones in 34,673) - same function
-  * large mini-batches (default 4096) with a correspondingly larger Adam step
+    convolution is evaluated as a sparse product (the input is 0/1 with ~49 ones in 34,673). At inference this
+    is the same function; in training, batch normalisation and dropout then act once per distinct drug / cell
+    line of the mini-batch, not once per row
+  * large mini-batches (in the paper 1024 for DeepCDR and 4096 for DualGCN); the Adam learning rate rises linearly
+    over --warmup epochs to --lr and then follows a cosine decay to --lr-min at the last epoch
   * after training, the batch-norm statistics are re-estimated in one dropout-free pass over all training rows
     (--recal-bn 1): the running averages kept during training lag behind the weights, and the embeddings
     produced at inference then differ from the ones the network was trained on
@@ -54,7 +58,7 @@ p.add_argument("--lr", type=float, default=2e-3)
 p.add_argument("--emb", type=int, default=100)
 p.add_argument("--bn-momentum", type=float, default=0.9)
 p.add_argument("--threads", type=int, default=0, help="intra-op threads (0 = all)")
-p.add_argument("--deterministic", type=int, default=1, help="1: tf op determinism on (same seed -> same weights)")
+p.add_argument("--deterministic", type=int, default=1, help="1: tf op determinism on (same seed -> same weights on the CPU; GPU runs still differ)")
 p.add_argument("--max-steps", type=int, default=0, help="timing run: this many steps, then exit")
 p.add_argument("--limit-batches", type=int, default=0, help="smoke test")
 p.add_argument("--eval-weights", default=None, help="skip training: load these weights and write predictions/embeddings")
@@ -102,7 +106,7 @@ class Dedup(L.Layer):
 def drug_inner(widths, drop):
     f = L.Input((100, 75)); adj = L.Input((100, 100))
     h = f
-    for w in widths:                                    # GCN layers exactly as in the notebooks
+    for w in widths:                                    # graph layers: adjacency product, Dense, batch norm, dropout
         h = L.Dot(1)([adj, h]); h = L.Dense(w, activation="relu")(h); h = BN()(h); h = L.Dropout(drop)(h)
     h = L.GlobalAvgPool1D()(h)
     return tf.keras.Model([f, adj], embed(h))
@@ -119,7 +123,7 @@ def dense_inner(n_in, normalize=None):
 class MutEmbed(L.Layer):
     """Mutation sub-network of DeepCDR for all cell lines at once, then gathered per sample.
     Conv2D(50,(1,700),strides=5,tanh) -> MaxPool(1,5) -> Conv2D(30,(1,5),strides=2,relu) -> MaxPool(1,10) -> Flatten
-    -> Dense(E,tanh). The first convolution is written as (sparse window matrix) @ kernel."""
+    -> Dense(E) -> batch norm -> tanh. The first convolution is written as (sparse window matrix) @ kernel."""
     K, S, F = 700, 5, 50
     def __init__(self, mut, **kw):
         super().__init__(**kw)

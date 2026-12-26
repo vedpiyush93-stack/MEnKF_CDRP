@@ -6,4 +6,4 @@ matplotlib==3.11.1
 pillow==12.3.0
 nbconvert==7.17.2
 ipykernel==7.4.0
-notebook               # only to open the notebook in a browser
+notebook==7.7.0        # only to open the notebook in a browser

@@ -50,23 +50,27 @@ Figures 1 to 6 are in [`figures/`](figures) (600 dpi, drawn from the fit with se
 ## Quick start
 
 ```bash
-git clone --depth 1 https://github.com/vedpiyush93-stack/MEnKF_CDRP.git      # about 210 MB to download
+git clone --depth 1 https://github.com/vedpiyush93-stack/MEnKF_CDRP.git      # about 260 MB to download
 cd MEnKF_CDRP
 python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 jupyter notebook MEnKF_CDRP.ipynb                                   # then Run > Run All Cells
 ```
 
-Without a browser: `jupyter nbconvert --to notebook --execute --inplace MEnKF_CDRP.ipynb`.
+Without a browser: `jupyter nbconvert --to notebook --execute --output-dir rerun MEnKF_CDRP.ipynb` writes the executed
+copy to `rerun/MEnKF_CDRP.ipynb` (a message about a kernel "running over TCP without encryption" can be ignored).
 
-The notebook prints the four tables above and shows the six figures. Nothing is trained unless a switch is turned on.
+The notebook prints the four tables above and shows the six saved figures. Nothing is trained unless a switch is turned
+on. Every file a step produces is saved in the repository, and the notebook checks the saved files against each other:
+the saved base-model predictions give the recorded RMSEs, and the saved base-model embeddings give
+`embeddings/arms.npz`.
 
 What you need:
 
 - **Python** 3.13 for the notebook as shipped (3.11 for the base models, see [Environment](#environment)), from
   [python.org](https://www.python.org/downloads/), `pyenv` or `conda`. On Windows the environment is activated with
   `.venv\Scripts\activate` in place of `source .venv/bin/activate`. We ran everything on macOS only.
-- **Disk:** about 560 MB for the clone (210 MB of history, 350 MB of files) and 370 MB for the Python environment
+- **Disk:** about 670 MB for the clone (260 MB of history, 410 MB of files) and 370 MB for the Python environment
   (1.6 GB for the base-model environment).
 - **Memory:** showing the tables and figures needs little. One MEnKF-ANN fit needs about 2.6 GB and takes 20 seconds
   on our machine. `RERUN_MENKF` runs the 20 fits in parallel, in half as many processes as the computer has cores
@@ -78,8 +82,8 @@ What you need:
 | Step | Script | Reads | Writes (saved in the repository) |
 |---|---|---|---|
 | 1. Data | `prep.py` | `raw/` | `data/prep.npz` |
-| 2. Base models: train DeepCDR and DualGCN on D_dom | `base_models.py` | `data/prep.npz` | `models/` |
-| 3. Embeddings of the D_tar rows | `build_arms.py` | `models/`, `data/local_rows.npz` | `embeddings/arms.npz` |
+| 2. Base models: train DeepCDR and DualGCN on D_dom | `base_models.py` | `data/prep.npz` | `models/`: weights, training records, predictions, and the embeddings of the D_tar rows (`*.emb_test.npz`) |
+| 3. Embeddings of the D_tar rows, in the form MEnKF-ANN reads | `build_arms.py` | `models/*.emb_test.npz`, `data/local_rows.npz` | `embeddings/arms.npz` |
 | 4. MEnKF-ANN: 10 seeds × 2 scenarios | `menkf.py` | `embeddings/arms.npz` | `results/` |
 | 5. Tables and figures | notebook, `figures.py` | `results/` | `figures/` |
 
@@ -97,13 +101,15 @@ The base models never see D_tar.
 ## Rerunning any step
 
 Set a switch to `True` in the first code cell of the notebook and run all cells. Reruns are written to `rerun/` and
-never overwrite the saved files. The notebook then prints how far the rerun is from the saved result.
+never overwrite the saved files. The notebook then prints how far the rerun is from the saved result. The scripts
+behave the same way from the command line: all five write to `rerun/` unless another folder is given.
 
 | Switch | What it does | Needs | Time on our machine | What we got |
 |---|---|---|---|---|
 | `RERUN_MENKF` | refits MEnKF-ANN: 10 seeds × 2 scenarios | `requirements.txt` | 2 minutes (8 processes); 5 minutes with the numpy of `requirements-base.txt` | identical to the saved fits (difference 0) |
 | `CHECK_BASE` | loads the saved DeepCDR and DualGCN weights and recomputes the embeddings | `requirements-base.txt` | 2 minutes | identical to the saved embeddings (difference 0) |
-| `REBUILD_DATA` | rebuilds `data/prep.npz` from `raw/` | `requirements-base.txt` | under a minute | identical to the saved file |
+| `REBUILD_DATA` | rebuilds `data/prep.npz` from `raw/` (unpacks `raw/omics_lookup_models.zip` next to it, 139 MB) | `requirements-base.txt` | under a minute | identical to the saved file |
+| `REDRAW_FIGURES` | draws Figures 1 to 6 again from the saved fits | `requirements.txt` | 10 seconds | byte-identical to the saved figures |
 | `RETRAIN_BASE` | retrains DeepCDR and DualGCN, re-extracts the embeddings, refits MEnKF-ANN | `requirements-base.txt` | about an hour (GPU): 18 minutes for DeepCDR, 32 for DualGCN, then the embeddings and the fits | a retrained model is not identical to the saved one (see [Reproducibility](#reproducibility)) |
 
 To use a switch that needs TensorFlow, install `requirements-base.txt` instead (see [Environment](#environment)) and start
@@ -126,8 +132,11 @@ python -c "import figures; figures.make('rerun/results', 'rerun/figures')"   # 5
 Written like this, every step reads what the step before it wrote into `rerun/`, so the chain really uses the retrained
 base models. Step 1 also prints whether the rebuilt data equal the saved `data/prep.npz`. Without `--data` and `--arms`
 the scripts read the saved files (`data/prep.npz`, `embeddings/arms.npz`): to refit MEnKF-ANN on the saved embeddings,
-which reproduces the paper exactly, run step 4 alone and leave `--arms` out. Step 3 needs both base models of step 2,
-and step 5 needs the fits of seed 1 for both scenarios.
+which reproduces the paper exactly, run step 4 alone and leave `--arms` out. Step 3 reads the `*.emb_test.npz` files
+that `base_models.py` writes for both models, when it trains them and when it loads saved weights (`--eval-weights`).
+Those of the saved models are in `models/`, so `python build_arms.py` alone rebuilds the embeddings into
+`rerun/embeddings/arms.npz` and prints whether they equal the saved `embeddings/arms.npz`. Step 5 needs the fits of
+seed 1 for both scenarios.
 
 ## What is in each folder
 
@@ -142,7 +151,7 @@ and step 5 needs the fits of seed 1 for both scenarios.
 | `raw/` | the raw input files (27 MB) |
 | `data/prep.npz` | every input of the base models (95 MB) |
 | `data/local_rows.npz` | the order of the D_tar rows used in the paper |
-| `models/` | trained weights of DeepCDR and DualGCN (`*.weights.h5`) and their training records (`*.json`) |
+| `models/` | DeepCDR and DualGCN: trained weights (`*.weights.h5`), training records (`*.json`), predictions on the D_dom training, D_dom validation and D_tar rows (`*.pred_*.npy`) and the embeddings of the D_tar rows (`*.emb_test.npz`) |
 | `embeddings/arms.npz` | the four 100-dimensional embeddings of every D_tar row, for both scenarios |
 | `results/` | the 20 MEnKF-ANN fits: metrics and the path of every update (`*.json`), test predictions and interval limits (`*.npz`), and the fitted ensembles of seed 1 (`*_ensemble.npy`) |
 | `figures/` | Figures 1 to 6 of the paper, 600 dpi |
@@ -310,6 +319,8 @@ import numpy as np, menkf
 ens = np.load("results/all_seed1_ensemble.npy")              # 3000 members x 3276 parameters, Scenario 1, seed 1
 X_train, y_train, X_test, y_test = menkf.load("embeddings/arms.npz", "all")   # X_*: the four embeddings of the rows
 pred, lower, upper = menkf.predict(ens, X_test)              # prediction and 95 % interval of every test row
+saved = np.load("results/all_seed1.npz")                    # the saved fit holds the test rows in the order saved["rows"]:
+assert np.array_equal(pred[saved["rows"]], saved["pred"])   # the same numbers, in that order
 ```
 
 ## License

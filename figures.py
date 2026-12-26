@@ -1,6 +1,8 @@
 """The six figures of the paper, from the saved test predictions of one MEnKF-ANN fit (seed 1 in the paper).
 
-    python figures.py [results folder] [output folder] [seed]        # defaults: results, figures, 1
+    python figures.py [results folder] [output folder] [seed]        # defaults: results, rerun/figures, 1
+
+The saved figures of the paper are in figures/; a new drawing goes to rerun/figures unless another folder is given.
 
 Scatter plots and residual histograms are 600 dpi at their printed width of 11 cm, the interval plots 600 dpi at the
 full page width. Files are plain RGB PNGs named as in the manuscript source.
@@ -16,6 +18,7 @@ from scipy.optimize import curve_fit
 DPI = 600
 W_SMALL, W_FULL = 11.0, 18.5     # printed widths in cm
 LAB, TICK = 16, 14               # axis-label and tick-label sizes (points) of the scatter plot and the histogram
+# file names as in the manuscript source (the spelling "resisds" is the one used there)
 NAMES = {"all": ("scatter_all_feats.PNG", "resisds_all_with_axes_new.PNG", "CIs_all_feats.PNG"),      # Figures 1, 3, 2
          "abl": ("scatter_ablations.PNG", "resids_ablations_with_axes_new.PNG", "CIs_ablations.PNG")}  # Figures 4, 6, 5
 
@@ -55,10 +58,10 @@ def scenario_figures(scenario, y, pred, lower, upper, outdir):
     thicken(plt.gca())
     save(fig, scat, W_SMALL)
 
-    fig = plt.figure()                                   # residuals with a fitted normal curve
+    fig = plt.figure()                                   # residuals: counts per bin, and a bell curve fitted to the counts
     heights, borders, _ = plt.hist(y - pred, bins="auto", label="histogram")
     centers = borders[:-1] + np.diff(borders) / 2
-    popt, _ = curve_fit(gaussian, centers, heights, p0=[1., 0., 1.])
+    popt, _ = curve_fit(gaussian, centers, heights, p0=[1., 0., 1.])   # start values of (mean, amplitude, sd)
     xs = np.linspace(borders[0], borders[-1], 10000)
     plt.plot(xs, gaussian(xs, *popt), label="fit", linewidth=2.5)
     plt.xlabel("Residuals", fontweight="bold", fontsize=LAB)
@@ -83,7 +86,13 @@ def scenario_figures(scenario, y, pred, lower, upper, outdir):
     return [scat, cis, hist]
 
 
-def make(results="results", outdir="figures", seed=1):
+def paths(outdir="figures"):
+    """The six files in the order of Figures 1 to 6."""
+    return [f"{outdir}/{NAMES[sc][k]}" for sc in NAMES for k in (0, 2, 1)]
+
+
+def make(results="results", outdir="rerun/figures", seed=1):
+    """Draw the six figures from the fits of the given seed; returns the files in the order of Figures 1 to 6."""
     os.makedirs(outdir, exist_ok=True)
     paths = []
     for sc in NAMES:
@@ -94,5 +103,5 @@ def make(results="results", outdir="figures", seed=1):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    for p in make(a[0] if len(a) > 0 else "results", a[1] if len(a) > 1 else "figures", int(a[2]) if len(a) > 2 else 1):
+    for p in make(a[0] if len(a) > 0 else "results", a[1] if len(a) > 1 else "rerun/figures", int(a[2]) if len(a) > 2 else 1):
         print(p)

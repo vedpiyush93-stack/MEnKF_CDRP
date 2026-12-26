@@ -3,7 +3,9 @@ weights together, and returns a predictive distribution (hence a prediction inte
 
 Each of the four arms is a 100-8-1 perceptron (817 parameters) that reads one 100-dimensional embedding.
 One ensemble member holds [arm 1 | arm 2 | arm 3 | arm 4 | 4 weight logits | variance state]: 3276 numbers
-(d = 3273 in the paper; the code carries three unused zeros behind the variance state, as the original code did).
+(d = 3273 in the paper; the code carries three unused columns behind the variance state. They start at zero, receive
+the same noise as every other column after each update and are never read. They are kept because they take part in
+the random draws: without them the same seed would give other numbers than the saved fits).
 The prediction of a member is  sum_k s_k f_k(x)  with s = softmax(logits).
 
     python menkf.py --scenario all --seed 1        # one fit with the paper's settings, written to rerun/results/
@@ -22,8 +24,8 @@ PAPER = dict(                  # the settings used in the paper (Section 4.2)
     var_weight_weights=0.25,   # sigma^2_AvgWeights: variance of the initial model-averaging logits
     var_D=0.01,                # sigma^2_TargetVar: variance of the initial response-variance state
     fudging_var=0.02,          # sigma^2_fudge: variance of the noise added to the ensemble after each update
-    patience=6,                # stop after this many successive updates (one pass) ...
-    min_delta=0.01,            # ... in which the training RMSE has not improved by at least 1 %
+    patience=6,                # stop after this many successive updates (as many as one pass) ...
+    min_delta=0.01,            # ... without the training RMSE falling at least 1 % below its reference value
     max_epochs=50)             # safety cap; the fits stop after 11 to 20 updates
 TRAIN, TEST = slice(0, 13816), slice(13816, 17316)   # rows of D_tar used to fit MEnKF-ANN and to test it
 SCENARIOS = {"all": "Scenario 1 (all omics)", "abl": "Scenario 2 (methylation and CNV only)"}
@@ -56,7 +58,8 @@ def forward(X, ens):
     """Model-averaged prediction of every ensemble member, (N, m), and the four model-averaging weights."""
     s = softmax(ens[:, 4 * ANN:4 * ANN + 4])
     w = [s[:, k].reshape(-1, 1) for k in range(4)]
-    total = sum(w)
+    total = sum(w)             # the softmax weights already sum to 1 up to rounding; the division is kept so that
+                               # the saved fits are reproduced to the last digit
     w = [x / total for x in w]
     return sum(arm(x, ens[:, k * ANN:(k + 1) * ANN]) * w[k] for k, x in enumerate(X)), w
 
@@ -90,7 +93,8 @@ def summarize(G, y):
 
 
 def load(arms, scenario):
-    """The four 100-d embeddings and the response (single precision, as in the original code), split into train and test rows."""
+    """The four 100-d embeddings (stored in single precision, used in double precision) and the response (single
+    precision), split into train and test rows."""
     z = np.load(arms)
     X = [z[f"{scenario}_{k}"].astype("float64") for k in range(1, 5)]
     y = z["y"]
@@ -106,7 +110,7 @@ def run(scenario, seed, arms="embeddings/arms.npz", outdir="rerun/results", save
     rng = np.random.default_rng(seed)
     X_tr, y_tr, X_te, y_te = load(arms, scenario)
     y_tr = y_tr.reshape(-1, 1)
-    rows = random.sample(range(len(y_te)), k=len(y_te))            # the test rows are shuffled, as in the original code
+    rows = random.sample(range(len(y_te)), k=len(y_te))            # the test rows are shuffled; their order is saved as `rows`
     X_te = [x[rows] for x in X_te]; y_te = y_te[rows].reshape(-1, 1)
 
     ens = np.hstack([rng.normal(scale=np.sqrt(c["var_weights"]), size=(c["size_ens"], ANN)) for _ in range(4)]
