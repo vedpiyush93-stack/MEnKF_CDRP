@@ -61,6 +61,18 @@ Without a browser: `jupyter nbconvert --to notebook --execute --inplace MEnKF_CD
 
 The notebook prints the four tables above and shows the six figures. Nothing is trained unless a switch is turned on.
 
+What you need:
+
+- **Python** 3.13 for the notebook as shipped (3.11 for the base models, see [Environment](#environment)), from
+  [python.org](https://www.python.org/downloads/), `pyenv` or `conda`. On Windows the environment is activated with
+  `.venv\Scripts\activate` in place of `source .venv/bin/activate`. We ran everything on macOS only.
+- **Disk:** about 560 MB for the clone (210 MB of history, 350 MB of files) and 370 MB for the Python environment
+  (1.6 GB for the base-model environment).
+- **Memory:** showing the tables and figures needs little. One MEnKF-ANN fit needs about 2.6 GB and takes 20 seconds
+  on our machine. `RERUN_MENKF` runs the 20 fits in parallel, in half as many processes as the computer has cores
+  (8 on ours, about 21 GB). With less memory, run fewer at a time: add `workers=2` to the `menkf.run_all(...)` call
+  (about 5 GB). The results do not depend on the number of processes.
+
 ## The pipeline
 
 | Step | Script | Reads | Writes (saved in the repository) |
@@ -101,15 +113,21 @@ the notebook from that environment. It runs everything.
 
 ```bash
 python prep.py                                                          # 1. data  -> rerun/data/prep.npz
-python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 --outdir rerun/models   # 2. DeepCDR
-python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 --outdir rerun/models   # 2. DualGCN
+python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 --data rerun/data/prep.npz --outdir rerun/models   # 2. DeepCDR
+python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 --data rerun/data/prep.npz --outdir rerun/models   # 2. DualGCN
 python build_arms.py rerun/models rerun/embeddings/arms.npz              # 3. embeddings
-python menkf.py --scenario all --seed 1                                  # 4. one MEnKF-ANN fit -> rerun/results
-python -c "import menkf; menkf.run_all(outdir='rerun/results')"          # 4. all 20 fits
+python menkf.py --scenario all --seed 1 --arms rerun/embeddings/arms.npz # 4. one MEnKF-ANN fit -> rerun/results
+python -c "import menkf; menkf.run_all(arms='rerun/embeddings/arms.npz', outdir='rerun/results')"   # 4. all 20 fits
 python -c "import figures; figures.make('rerun/results', 'rerun/figures')"   # 5. figures
 ```
 
 `--scenario all` is Scenario 1 and `--scenario abl` is Scenario 2.
+
+Written like this, every step reads what the step before it wrote into `rerun/`, so the chain really uses the retrained
+base models. Step 1 also prints whether the rebuilt data equal the saved `data/prep.npz`. Without `--data` and `--arms`
+the scripts read the saved files (`data/prep.npz`, `embeddings/arms.npz`): to refit MEnKF-ANN on the saved embeddings,
+which reproduces the paper exactly, run step 4 alone and leave `--arms` out. Step 3 needs both base models of step 2,
+and step 5 needs the fits of seed 1 for both scenarios.
 
 ## What is in each folder
 
@@ -171,9 +189,13 @@ MEnKF-ANN (`menkf.PAPER`, Section 4 of the paper):
 | σ²_AvgWeights | 0.25 |
 | σ²_TargetVar | 0.01 |
 | Batch size | 2500 rows |
-| Each of the four networks | 100 inputs → 8 hidden units → 1 output |
-| Stopping rule | stop when the training RMSE has not improved by at least 1 % over 6 successive updates; report the update with the lowest training RMSE |
-| Seeds | 1 to 10, for each scenario |
+| Each of the four networks | 100 inputs → 8 hidden units (linear, no activation function) → 1 output |
+| Batches | the 13,816 training rows are split at random into five batches of 2500 rows and one of 1316; each pass goes through the six batches in a new random order |
+| Stopping rule | a reference training RMSE is replaced whenever an update is at least 1 % below it; stop after 6 successive updates (one pass) without a replacement; report the update with the lowest training RMSE |
+| Prediction | mean of the predictions of the N ensemble members |
+| 95 % interval | from the 2.5th to the 97.5th percentile of the predictions of the N ensemble members |
+| Coverage, width | share of the test rows whose observed response lies inside their interval; mean length of the intervals |
+| Seeds | 1 to 10, for each scenario; the seed fixes the initial ensemble, the batches and their order, and the perturbations |
 
 The four arms:
 
@@ -196,7 +218,16 @@ every embedding has 100 dimensions and no dimension reduction is needed:
   Both are standardized gene by gene, with the mean and standard deviation over the D_dom training rows; the same
   numbers are used for the validation and D_tar rows. The standardized profile is multiplied once by the normalised
   gene-gene adjacency matrix and then goes through fully connected layers. The original model multiplies by the
-  adjacency matrix before each of its four graph layers.
+  adjacency matrix before each of its four graph layers;
+- training: Adam, mean squared error, mini-batches of 1024 (DeepCDR) and 4096 (DualGCN) rows. The learning rate rises
+  linearly over the first 3 epochs to the value in the table below and then follows a cosine decay to 0.00002 at the
+  last epoch. The weights of the epoch with the lowest validation loss are kept;
+- after training, the batch-normalization statistics are computed again in one pass over the D_dom training rows with
+  dropout switched off. The running averages kept during training lag behind the weights, and this step removes the
+  lag. It changes the validation RMSE from 1.205 to 1.188 for DeepCDR and from 1.298 to 1.259 for DualGCN. Both values
+  are in the training records in `models/` (`valid_rmse_before_bn_reestimation`, `valid_rmse`); the table below gives
+  the second;
+- some layer widths and dropout rates also differ from the published code. `base_models.py` is the exact definition.
 
 | Base model | Batch | Learning rate | Epochs run | Best epoch | RMSE, D_dom validation | RMSE, D_tar | Pearson, D_tar |
 |---|---|---|---|---|---|---|---|
