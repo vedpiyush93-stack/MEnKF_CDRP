@@ -18,6 +18,12 @@ Differences from the published DeepCDR and DualGCN
     the fused and for every single omics embedding (loss weight --aux), so the embeddings are directly
     informative about the response
   * the gene-expression input of DeepCDR is standardised (the raw values range from 0 to 14)
+  * DualGCN, cell lines: copy number and expression each have their own sub-network (the published model reads
+    them as two features of one gene graph), so that each has its own embedding. Every gene is standardised with
+    its mean and standard deviation over the training rows, the standardised profile is multiplied once by the
+    normalised gene-gene (STRING) adjacency matrix, and the result goes through two tanh layers and four ReLU
+    layers that are shared by all genes and then averaged over the genes. The published model has graph
+    convolutions in place of the four ReLU layers, i.e. it multiplies by the adjacency matrix before each of them
   * speed: a sub-network depends only on the drug or only on the cell line, so it is evaluated once per
     distinct drug / cell line in the mini-batch and the result is gathered per sample; the first mutation
     convolution is evaluated as a sparse product (the input is 0/1 with ~49 ones in 34,673) - same function
@@ -36,6 +42,7 @@ p = argparse.ArgumentParser()
 p.add_argument("--model", required=True, choices=["cdr", "gcn"])
 p.add_argument("--device", default="gpu", choices=["gpu", "cpu"])
 p.add_argument("--outdir", default="rerun/models", help="folder for the weights, metrics and embeddings")
+p.add_argument("--data", default="data/prep.npz", help="the inputs written by prep.py")
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--epochs", type=int, default=150)
 p.add_argument("--patience", type=int, default=50)
@@ -56,6 +63,9 @@ p.add_argument("--recal-bn", type=int, default=1, help="1: re-estimate the batch
 a = p.parse_args()
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 import tensorflow as tf
+# TensorFlow 2.15 now and then crashes in this graph clean-up pass when it first builds these models; without the pass
+# every number is the same
+tf.config.optimizer.set_experimental_options({"dependency_optimization": False})
 if a.device == "cpu":
     tf.config.set_visible_devices([], "GPU")
 if a.threads:
@@ -63,7 +73,7 @@ if a.threads:
     tf.config.threading.set_inter_op_parallelism_threads(2)
 L = tf.keras.layers
 HERE = os.path.dirname(os.path.abspath(__file__))
-Z = np.load(os.path.join(HERE, "data", "prep.npz"))
+Z = np.load(os.path.join(HERE, a.data))
 tf.keras.utils.set_random_seed(a.seed)            # python, numpy and tensorflow seeds
 if a.deterministic:
     tf.config.experimental.enable_op_determinism()
@@ -143,10 +153,20 @@ class MutEmbed(L.Layer):
         return tf.gather(self.table(training), idx)
 
 
+def zscore(table):
+    """Standardise every gene with its mean and standard deviation over the D_dom training rows; the same two
+    numbers per gene are then used for every row (training, validation and D_tar)."""
+    x = table[Z["train_c"]].astype("float64")
+    m, s = x.mean(0), x.std(0)
+    return ((table - m) / np.where(s > 0, s, 1.0)).astype("float32")
+
+
 def cell_graph_inner(drop=0.10):
+    """One omics type of DualGCN: one number per gene (already multiplied by the gene network), the same layers for
+    every gene, then the average over the 691 genes."""
     x = L.Input((691, 1))
-    h = L.Dense(32)(x); h = L.Dropout(drop)(h)
-    h = L.Dense(128)(h); h = L.Dropout(drop)(h)
+    h = L.Dense(32, activation="tanh")(x); h = L.Dropout(drop)(h)
+    h = L.Dense(128, activation="tanh")(h); h = L.Dropout(drop)(h)
     for _ in range(4):
         h = L.Dense(256, activation="relu")(h); h = BN()(h); h = L.Dropout(drop)(h)
     h = L.GlobalAvgPool1D()(h)
@@ -171,8 +191,10 @@ def build():
         embs = dict(drug=e_drug, expr=e_expr, methy=e_methy, mut=e_mut, omics=e_omics)
     else:
         e_drug = Dedup([Z["drug_feat"], Z["drug_adj"]], drug_inner([256, 128], 0.1), name="emb_drug")(d)
-        e_cnv = Dedup([Z["cnv_ppi"][:, :, None]], cell_graph_inner(), name="emb_cnv")(c)
-        e_expr = Dedup([Z["expr_ppi"][:, :, None]], cell_graph_inner(), name="emb_expr")(c)
+        # copy number and expression: standardise every gene, then multiply once by the gene-gene adjacency matrix
+        cnv, expr = zscore(Z["cnv"]) @ Z["ppi"].T, zscore(Z["expr"]) @ Z["ppi"].T
+        e_cnv = Dedup([cnv[:, :, None]], cell_graph_inner(), name="emb_cnv")(c)
+        e_expr = Dedup([expr[:, :, None]], cell_graph_inner(), name="emb_expr")(c)
         e_omics = L.Activation("tanh", name="emb_omics")(BN()(L.Dense(E)(L.Concatenate()([e_cnv, e_expr]))))
         h = L.Concatenate()([e_omics, e_drug])
         h = L.Dense(256, activation="tanh")(h); h = L.Dropout(0.3)(h)

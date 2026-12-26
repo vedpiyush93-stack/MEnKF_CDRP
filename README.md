@@ -31,22 +31,22 @@ Performance on the 3,500 test rows, mean ± standard deviation over 10 seeds (Ta
 
 | | RMSPE | Coverage of the 95 % intervals | Width | ρ |
 |---|---|---|---|---|
-| Scenario 1: all omics | 1.288 ± 0.007 | 95.88 ± 0.45 % | 5.50 ± 0.17 | 0.893 ± 0.001 |
-| Scenario 2: methylation and copy number only | 1.286 ± 0.008 | 95.24 ± 0.63 % | 5.38 ± 0.26 | 0.894 ± 0.001 |
+| Scenario 1: all omics | 1.285 ± 0.008 | 96.35 ± 0.72 % | 5.72 ± 0.39 | 0.894 ± 0.002 |
+| Scenario 2: methylation and copy number only | 1.288 ± 0.008 | 95.80 ± 0.66 % | 5.49 ± 0.23 | 0.893 ± 0.001 |
 
 Model-averaging weights, mean ± standard deviation over 10 seeds (Tables 2 and 4):
 
 | | DeepCDR | DualGCN |
 |---|---|---|
-| Scenario 1 | 0.41 ± 0.08 | 0.59 ± 0.08 |
-| Scenario 2 | 0.51 ± 0.09 | 0.49 ± 0.09 |
+| Scenario 1 | 0.48 ± 0.17 | 0.52 ± 0.17 |
+| Scenario 2 | 0.46 ± 0.14 | 0.54 ± 0.14 |
 
 Figures 1 to 6 are in [`figures/`](figures) (600 dpi, drawn from the fit with seed 1).
 
 ## Quick start
 
 ```bash
-git clone https://github.com/vedpiyush93-stack/MEnKF_CDRP.git      # about 210 MB to download
+git clone --depth 1 https://github.com/vedpiyush93-stack/MEnKF_CDRP.git      # about 210 MB to download
 cd MEnKF_CDRP
 python3.13 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -85,10 +85,10 @@ never overwrite the saved files. The notebook then prints how far the rerun is f
 
 | Switch | What it does | Needs | Time on our machine | What we got |
 |---|---|---|---|---|
-| `RERUN_MENKF` | refits MEnKF-ANN: 10 seeds × 2 scenarios | `requirements.txt` | 4 minutes (8 processes); 12 minutes with the numpy of `requirements-base.txt` | identical to the saved fits (difference 0) |
+| `RERUN_MENKF` | refits MEnKF-ANN: 10 seeds × 2 scenarios | `requirements.txt` | 2 minutes (8 processes); 5 minutes with the numpy of `requirements-base.txt` | identical to the saved fits (difference 0) |
 | `CHECK_BASE` | loads the saved DeepCDR and DualGCN weights and recomputes the embeddings | `requirements-base.txt` | 2 minutes | identical to the saved embeddings (difference 0) |
 | `REBUILD_DATA` | rebuilds `data/prep.npz` from `raw/` | `requirements-base.txt` | under a minute | identical to the saved file |
-| `RETRAIN_BASE` | retrains DeepCDR and DualGCN, re-extracts the embeddings, refits MEnKF-ANN | `requirements-base.txt` | about 50 minutes (GPU) | a retrained model is not identical to the saved one (see [Reproducibility](#reproducibility)) |
+| `RETRAIN_BASE` | retrains DeepCDR and DualGCN, re-extracts the embeddings, refits MEnKF-ANN | `requirements-base.txt` | about an hour (GPU): 18 minutes for DeepCDR, 32 for DualGCN, then the embeddings and the fits | a retrained model is not identical to the saved one (see [Reproducibility](#reproducibility)) |
 
 To use a switch that needs TensorFlow, install `requirements-base.txt` instead (see [Environment](#environment)) and start
 the notebook from that environment. It runs everything.
@@ -118,7 +118,7 @@ python -c "import figures; figures.make('rerun/results', 'rerun/figures')"   # 5
 | `figures.py` | draws Figures 1 to 6 |
 | `prep.py` | builds `data/prep.npz` from `raw/` |
 | `raw/` | the raw input files (27 MB) |
-| `data/prep.npz` | every input of the base models (96 MB) |
+| `data/prep.npz` | every input of the base models (95 MB) |
 | `data/local_rows.npz` | the order of the D_tar rows used in the paper |
 | `models/` | trained weights of DeepCDR and DualGCN (`*.weights.h5`) and their training records (`*.json`) |
 | `embeddings/arms.npz` | the four 100-dimensional embeddings of every D_tar row, for both scenarios |
@@ -149,7 +149,7 @@ databases when you use the data.
 |---|---|---|
 | `drug_feat`, `drug_adj` | (208, 100, 75), (208, 100, 100) | atom features and adjacency matrix of each drug |
 | `expr`, `methy`, `mut`, `cnv` | (525, 691), (525, 808), (525, 34673), (525, 691) | omics profiles of each cell line |
-| `expr_ppi`, `cnv_ppi` | (525, 691) | expression and copy number multiplied by the gene-gene adjacency matrix (DualGCN) |
+| `ppi` | (691, 691) | normalised gene-gene adjacency matrix of the 691 genes (DualGCN) |
 | `drugs`, `cells` | 208, 525 | drug ids and cell-line ids |
 | `train_d`, `train_c`, `train_y` | 55,371 | drug index, cell-line index and log IC50 of the D_dom training rows |
 | `valid_d`, `valid_c`, `valid_y` | 13,843 | the same for the D_dom validation rows |
@@ -187,12 +187,17 @@ every embedding has 100 dimensions and no dimension reduction is needed:
   together with the drug embedding must also predict the response through a plain linear layer. This makes every
   embedding informative on its own, which is what the small networks of MEnKF-ANN read. The linear layers are used
   in training only;
-- the gene-expression input of DeepCDR is standardized.
+- the gene-expression input of DeepCDR is standardized;
+- in DualGCN, copy number and gene expression each have their own sub-network, so that each has its own embedding.
+  Both are standardized gene by gene, with the mean and standard deviation over the D_dom training rows; the same
+  numbers are used for the validation and D_tar rows. The standardized profile is multiplied once by the normalised
+  gene-gene adjacency matrix and then goes through fully connected layers. The original model multiplies by the
+  adjacency matrix before each of its four graph layers.
 
 | Base model | Batch | Learning rate | Epochs run | Best epoch | RMSE, D_dom validation | RMSE, D_tar | Pearson, D_tar |
 |---|---|---|---|---|---|---|---|
 | DeepCDR | 1024 | 0.001 | 100 | 60 | 1.188 | 1.168 | 0.923 |
-| DualGCN | 4096 | 0.002 | 79 | 29 | 1.427 | 1.413 | 0.868 |
+| DualGCN | 4096 | 0.002 | 110 | 78 | 1.259 | 1.244 | 0.899 |
 
 Both were trained once with seed 0. The weights of the best epoch are saved in `models/`.
 
@@ -237,7 +242,7 @@ Every random number is drawn from a seed. This is what we checked, and what we f
 | MEnKF-ANN refitted on the same machine, same environment | identical: every prediction and interval limit of all 20 fits (difference 0) |
 | MEnKF-ANN refitted in a new environment built from `requirements.txt` | identical (difference 0) |
 | Notebook run in a new environment built from `requirements-base.txt`, with `RERUN_MENKF`, `CHECK_BASE` on | runs without error; results in the next two rows |
-| MEnKF-ANN refitted with the other environment (numpy 1.26.4 instead of 2.5.2) | same tables; every fit stops at the same update; predictions and interval limits differ by at most 1.4e-12 |
+| MEnKF-ANN refitted with the other environment (numpy 1.26.4 instead of 2.5.2) | same tables; every fit stops at the same update; predictions and interval limits differ by at most 2.7e-12 |
 | Saved base-model weights loaded again, embeddings recomputed | identical to `embeddings/arms.npz` (difference 0) |
 | `data/prep.npz` rebuilt from `raw/` | identical |
 | Base models retrained with the same seed on the GPU | **not identical**, see below |

@@ -7,7 +7,7 @@
    train the base models and the rows that stop their training;
 3. the features are stored once per drug (molecular graph) and once per cell line (four omics profiles), with index
    arrays that say which drug and cell line each row has;
-4. for DualGCN, copy number and expression are also multiplied by the normalised gene-gene (STRING) adjacency matrix.
+4. for DualGCN, the normalised gene-gene (STRING) adjacency matrix of the 691 genes is stored (ppi).
 Needs TensorFlow: the omics profiles of the cell lines are stored in raw/omics_lookup_models.zip as Keras look-up models.
 """
 import os, pickle, sys, time, zipfile
@@ -100,16 +100,13 @@ assert np.allclose(A, A.T)
 A = A + np.eye(len(genes))
 d = sp.diags(np.power(np.array(A.sum(1)), -0.5).flatten(), 0).toarray()
 ppi = A.dot(d).transpose().dot(d).astype("float32")
-both = np.stack([cnv, expr], -1).astype("float16")                # kept at float16 precision
-both = (ppi[None] @ both).astype("float32")
-cnv_ppi, expr_ppi = both[:, :, 0], both[:, :, 1]
-print("ppi", ppi.shape, "ppi[0,:3]", ppi[0, :3], "cnv_ppi sd", cnv_ppi.std(), "expr_ppi sd", expr_ppi.std())
+print("ppi", ppi.shape, "symmetric", bool(np.allclose(ppi, ppi.T)), "edges", int((A.sum() - len(genes)) / 2), "ppi[0,:3]", ppi[0, :3])
 
 def idx(x):
     return (np.array([dix[v] for v in x.drug_id], dtype="int32"),
             np.array([cix[v] for v in x.Cancer_Cell_Line], dtype="int32"))
 out = dict(drug_feat=drug_feat, drug_adj=drug_adj, expr=expr, methy=methy, cnv=cnv, mut=mut,
-           cnv_ppi=cnv_ppi, expr_ppi=expr_ppi, drugs=np.array(drugs), cells=np.array(cells))
+           ppi=ppi, drugs=np.array(drugs), cells=np.array(cells))
 for nm, x, y in (("train", x_train, y_train), ("valid", x_valid, y_valid), ("test", x_test, y_test)):
     out[nm + "_d"], out[nm + "_c"] = idx(x); out[nm + "_y"] = np.asarray(y, dtype="float64")
 os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
