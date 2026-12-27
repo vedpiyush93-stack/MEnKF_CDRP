@@ -12,23 +12,23 @@ Trains on the 55,371 training rows of D_dom, stops on the 13,843 validation rows
 While training it also keeps .best.weights.h5, the checkpoint of the best epoch so far.
 
 Differences from the published DeepCDR and DualGCN
-  * every modality sub-network ends in a 100-unit layer, batch-normalised and squashed by tanh (emb_*), and the
+  * every modality sub-network ends in a 100-unit layer, batch-normalized and squashed by tanh (emb_*), and the
     omics embeddings are fused by one more such layer (emb_omics) before they meet the drug embedding
     -> all embeddings have the same dimension and scale, and MEnKF-ANN reads them as they are
   * deep supervision: besides the usual output, a linear read-out  a(drug emb) + b(omics emb)  is trained for
     the fused and for every single omics embedding (loss weight --aux), so the embeddings are directly
     informative about the response
-  * the gene-expression input of DeepCDR is standardised (the raw values range from 0 to 14)
+  * the gene-expression input of DeepCDR is standardized (the raw values range from 0 to 14)
   * DualGCN, cell lines: copy number and expression each have their own sub-network (the published model reads
-    them as two features of one gene graph), so that each has its own embedding. Every gene is standardised with
-    its mean and standard deviation over the training rows, the standardised profile is multiplied once by the
-    normalised gene-gene (STRING) adjacency matrix, and the result goes through two tanh layers and four ReLU
+    them as two features of one gene graph), so that each has its own embedding. Every gene is standardized with
+    its mean and standard deviation over the training rows, the standardized profile is multiplied once by the
+    normalized gene-gene (STRING) adjacency matrix, and the result goes through two tanh layers and four ReLU
     layers that are shared by all genes and then averaged over the genes. The published model has graph
     convolutions in place of the four ReLU layers, i.e. it multiplies by the adjacency matrix before each of them
   * speed: a sub-network depends only on the drug or only on the cell line, so it is evaluated once per
     distinct drug / cell line in the mini-batch and the result is gathered per sample; the first mutation
     convolution is evaluated as a sparse product (the input is 0/1 with ~49 ones in 34,673). At inference this
-    is the same function; in training, batch normalisation and dropout then act once per distinct drug / cell
+    is the same function; in training, batch normalization and dropout then act once per distinct drug / cell
     line of the mini-batch, not once per row
   * large mini-batches (1024 for DeepCDR and 4096 for DualGCN in the saved models); the Adam learning rate rises linearly
     over --warmup epochs to --lr and then follows a cosine decay to --lr-min at the last epoch
@@ -36,7 +36,8 @@ Differences from the published DeepCDR and DualGCN
     (--recal-bn 1): the running averages kept during training lag behind the weights, and the embeddings
     produced at inference then differ from the ones the network was trained on. Saved weights already hold the
     re-estimated statistics, so with --eval-weights the pass is not repeated unless --recal-bn 1 is given
-The loss is the mean squared error; training stops on the validation loss and the best epoch is restored.
+The loss is the mean squared error. Training stops early when the validation loss has not improved for 50 epochs
+(this did not happen in the saved runs), and the weights of the epoch with the lowest validation loss are kept.
 
 Seeds are set everywhere. On a CPU a rerun gives the same weights; GPU arithmetic is not bit-reproducible, so a
 model retrained on a GPU lands close to the saved one, not on it.
@@ -161,7 +162,7 @@ class MutEmbed(L.Layer):
 
 
 def zscore(table):
-    """Standardise every gene with its mean and standard deviation over the D_dom training rows; the same two
+    """Standardize every gene with its mean and standard deviation over the D_dom training rows; the same two
     numbers per gene are then used for every row (training, validation and D_tar)."""
     x = table[Z["train_c"]].astype("float64")
     m, s = x.mean(0), x.std(0)
@@ -198,7 +199,7 @@ def build():
         embs = dict(drug=e_drug, expr=e_expr, methy=e_methy, mut=e_mut, omics=e_omics)
     else:
         e_drug = Dedup([Z["drug_feat"], Z["drug_adj"]], drug_inner([256, 128], 0.1), name="emb_drug")(d)
-        # copy number and expression: standardise every gene, then multiply once by the gene-gene adjacency matrix
+        # copy number and expression: standardize every gene, then multiply once by the gene-gene adjacency matrix
         cnv, expr = zscore(Z["cnv"]) @ Z["ppi"].T, zscore(Z["expr"]) @ Z["ppi"].T
         e_cnv = Dedup([cnv[:, :, None]], cell_graph_inner(), name="emb_cnv")(c)
         e_expr = Dedup([expr[:, :, None]], cell_graph_inner(), name="emb_expr")(c)

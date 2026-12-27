@@ -11,7 +11,7 @@ gene expression (691 genes), methylation (808 sites), mutation (34,673 positions
 | Set | Rows | Used for |
 |---|---|---|
 | D_dom, training (80 %) | 55,371 | training DeepCDR and DualGCN |
-| D_dom, validation (20 %) | 13,843 | deciding when to stop training DeepCDR and DualGCN |
+| D_dom, validation (20 %) | 13,843 | early stopping of DeepCDR and DualGCN, and choosing the epoch whose weights are kept |
 | D_tar, training | 13,816 | fitting MEnKF-ANN |
 | D_tar, test | 3,500 | testing MEnKF-ANN: every number reported in the paper |
 
@@ -27,7 +27,9 @@ D_dom has 69,214 rows and D_tar 17,316. The base models never see D_tar.
 
 The raw data were taken from the [DeepCDR](https://github.com/kimmo1019/DeepCDR) and
 [DualGCN](https://github.com/horsedayday/DualGCN) repositories, which collected them from the GDSC, CCLE, PubChem and
-STRING databases. We only changed the file formats. Please cite the two papers and these databases when you use the data.
+STRING databases. We only changed the file formats. In `data/prep.npz` the feature tables are rounded to half
+precision (16-bit floats); the saved base models were trained on these values. Please cite the two papers and these
+databases when you use the data.
 
 | File | Content | Taken from | Database |
 |---|---|---|---|

@@ -9,7 +9,7 @@
    stop their training;
 3. the features are stored once per drug (molecular graph) and once per cell line (four omics profiles), with index
    arrays that say which drug and cell line each row has;
-4. for DualGCN, the normalised gene-gene (STRING) adjacency matrix of the 691 genes is stored (ppi).
+4. for DualGCN, the normalized gene-gene (STRING) adjacency matrix of the 691 genes is stored (ppi).
 Needs TensorFlow: the omics profiles of the cell lines are stored in raw/omics_lookup_models.zip as Keras look-up models.
 """
 import os, pickle, sys, time, zipfile

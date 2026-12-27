@@ -2,7 +2,7 @@
 
     python reproduce.py              # Tables 1 to 4 from the saved fits in results/                    (a second)
     python reproduce.py --refit      # refit MEnKF-ANN (10 seeds x 2 scenarios), redraw Figures 1 to 6,
-                                     # and compare everything with the saved files                      (2 minutes)
+                                     # and compare everything with the saved files                      (1 to 3 minutes)
     python reproduce.py --from-raw   # the same, starting from the raw files: data -> embeddings from the
                                      # saved DeepCDR and DualGCN weights -> fits -> tables and figures  (needs TensorFlow)
 
@@ -14,6 +14,7 @@ import numpy as np
 import menkf
 
 SEEDS = range(1, 11)
+TOLERANCE = 1e-6               # a refit counts as equal to the saved fit below this difference; ours is 0
 ROWS = ["RMSPE", "Coverage (%)", "Width", "ρ", "Weight of DeepCDR", "Weight of DualGCN"]
 PRINTED = {   # Tables 1 to 4 as printed in the paper, in the order of ROWS
     "all": ["1.285 ± 0.008", "96.35 ± 0.72", "5.72 ± 0.39", "0.894 ± 0.002", "0.48 ± 0.17", "0.52 ± 0.17"],
@@ -21,8 +22,8 @@ PRINTED = {   # Tables 1 to 4 as printed in the paper, in the order of ROWS
 
 
 def tables(results="results", seeds=SEEDS, scenarios=None):
-    """Tables 1 to 4, per scenario in the order of ROWS: mean ± standard deviation over the seeds (the 10 seeds of
-    the paper by default), rounded as in the paper. With a single seed, the value alone.
+    """Tables 1 to 4, per scenario in the order of ROWS: mean ± sample standard deviation (n - 1) over the seeds (the
+    10 seeds of the paper by default), rounded as in the paper. With a single seed, the value alone.
     The weight of a base model is the sum of the model-averaging weights of its two networks."""
     out = {}
     for sc in scenarios or menkf.SCENARIOS:
@@ -48,6 +49,7 @@ def py(*args):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")       # ± and ρ print everywhere, also into a file or a pipe on Windows
     p = argparse.ArgumentParser(description="Reproduce the tables and figures of the paper.")
     p.add_argument("--refit", action="store_true", help="refit the 20 MEnKF-ANN fits and redraw the figures")
     p.add_argument("--from-raw", action="store_true", help="first rebuild the data and the embeddings too (needs TensorFlow)")
@@ -82,7 +84,9 @@ if __name__ == "__main__":
         import figures
         new = figures.make(results, "rerun/figures", seed=1)
         same = sum(open(x, "rb").read() == open(y, "rb").read() for x, y in zip(new, figures.paths("figures")))
+        largest = difference(results)
         print(f"Refits against the saved fits (every test prediction and interval limit of the 20 fits):\n"
-              f"    largest difference {difference(results):.1e}")
+              f"    largest difference {largest:.1e}" + ("" if largest < TOLERANCE else f", above {TOLERANCE:.0e}: NO"))
         print(f"Figures 1 to 6 redrawn in rerun/figures: {same} of {len(new)} byte-identical to figures/")
+        ok = ok and largest < TOLERANCE            # the figures are not counted: their bytes depend on the system
     sys.exit(0 if ok else 1)

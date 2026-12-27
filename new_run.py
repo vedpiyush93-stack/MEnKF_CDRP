@@ -29,12 +29,15 @@ SAVED_ARMS = "embeddings/arms.npz"
 
 
 def seed_list(text):
-    """'11' -> [11];  '11-20' -> [11, ..., 20];  '1,5,9' -> [1, 5, 9]"""
+    """'11' -> [11];  '11-20' -> [11, ..., 20];  '1,5,9' -> [1, 5, 9]. A seed that is named twice is used once."""
     seeds = []
     for part in text.split(","):
         first, _, last = part.partition("-")
-        seeds += range(int(first), int(last or first) + 1)
-    return seeds
+        first, last = int(first), int(last or first)
+        if last < first:
+            raise ValueError(part)
+        seeds += range(first, last + 1)
+    return list(dict.fromkeys(seeds))
 
 
 def span(seeds):
@@ -47,6 +50,7 @@ def span(seeds):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")       # ± and ρ print everywhere, also into a file or a pipe on Windows
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 usage="python new_run.py [options]")
     p.add_argument("--scenario", default=None, metavar="1|2", help="Scenario 1 or 2 of the paper (default: both)")
@@ -67,10 +71,22 @@ if __name__ == "__main__":
                    help="fit on the first N rows of the file and test on the rest (default: the rows of the paper)")
     a = p.parse_args()
 
+    if a.name in ("", ".", "..") or a.name != os.path.basename(a.name) or "\\" in a.name:
+        sys.exit("--name is the name of a folder inside rerun/, without slashes")
+    if a.workers is not None and a.workers < 1:
+        sys.exit("--workers must be at least 1")
+    for option, (key, _) in OPTIONS.items():
+        value, whole = getattr(a, key), isinstance(menkf.PAPER[key], int)
+        least = 2 if key == "size_ens" else 1
+        if value is not None and not (value >= least if whole else 0 <= value < float("inf")):
+            sys.exit(f"--{option} must be " + (f"a whole number, at least {least}" if whole else "a number, zero or larger"))
     if not os.path.exists(a.arms):
         sys.exit(f"{a.arms} does not exist")
-    file = np.load(a.arms)
-    held = file.files
+    try:
+        file = np.load(a.arms)
+        held = file.files
+    except Exception:
+        sys.exit(f"{a.arms} is not a file written by numpy.savez")
     # the sets of four embeddings in the file: "all" and "abl" in the saved one, your own name in yours
     sets = [n[:-2] for n in held if n.endswith("_1") and all(f"{n[:-2]}_{k}" in held for k in (2, 3, 4))]
     if "y" not in held or not sets:
@@ -80,10 +96,16 @@ if __name__ == "__main__":
         sys.exit("--scenario is 1 or 2" if set(sets) == set(menkf.SCENARIOS) else
                  f"--scenario {a.scenario} is not in {a.arms}, which holds: {', '.join(sets)}")
     n_rows = len(file["y"])
+    if file["y"].ndim != 1 or not np.isfinite(file["y"]).all():
+        sys.exit(f"y in {a.arms} must be a one-dimensional array of numbers, without missing values")
     if a.train_rows is None and n_rows != menkf.TEST.stop:
         sys.exit(f"{a.arms} has {n_rows:,} rows. Say how many to fit on with --train-rows N; the rest are the test rows")
     if a.train_rows is not None and not 0 < a.train_rows < n_rows:
         sys.exit(f"--train-rows must be between 1 and {n_rows - 1:,}, the number of rows of {a.arms} minus one")
+    for name in (f"{sc}_{k}" for sc in scenarios for k in (1, 2, 3, 4)):
+        if file[name].shape != (n_rows, menkf.DIM):
+            sys.exit(f"{name} in {a.arms} has shape {file[name].shape}. Every embedding needs one row per entry of y "
+                     f"and {menkf.DIM} columns: ({n_rows}, {menkf.DIM})")
     changed = {key: getattr(a, key) for key, _ in OPTIONS.values() if getattr(a, key) not in (None, menkf.PAPER[key])}
     option_of = {key: option for option, (key, _) in OPTIONS.items()}
     out = f"rerun/{a.name}"
@@ -96,6 +118,8 @@ if __name__ == "__main__":
                               + "; the rest as in the paper" if changed else "as in the paper"))
     if a.arms != SAVED_ARMS or a.train_rows:
         print(f"  embeddings  {a.arms}" + (f", first {a.train_rows:,} rows to fit, the rest to test" if a.train_rows else ""))
+    if os.path.isdir(out) and any(name.endswith(".json") for name in os.listdir(out)):
+        print(f"  note        {out}/ already holds fits: those of the same scenario and seed are replaced, the others stay")
     print(flush=True)
     menkf.run_all(arms=a.arms, outdir=out, scenarios=scenarios, seeds=a.seeds, workers=a.workers,
                   n_train=a.train_rows, **changed)
@@ -121,6 +145,6 @@ if __name__ == "__main__":
     import figures
     figures.make(out, f"{out}/figures", a.seeds[0], scenarios)
     paper_names = set(scenarios) <= set(menkf.SCENARIOS)
-    print(f"\n{'Fits':<9}{out + '/':<{len(out) + 11}}" + ("files all_*: Scenario 1, files abl_*: Scenario 2" if paper_names
+    print(f"\n{'Fits':<9}{out + '/':<{len(out) + 11}}" + (", ".join(f"files {sc}_*: {menkf.label(sc)}" for sc in scenarios) if paper_names
                                                            else "one .json and one .npz per fit"))
     print(f"{'Figures':<9}{out + '/figures/':<{len(out) + 11}}drawn from {span(a.seeds[:1])}, like the figures of the paper")

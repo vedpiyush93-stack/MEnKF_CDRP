@@ -63,7 +63,7 @@ def scenario_figures(scenario, y, pred, lower, upper, outdir):
     fig = plt.figure()                                   # residuals: counts per bin, and a bell curve fitted to the counts
     heights, borders, _ = plt.hist(y - pred, bins="auto", label="histogram")
     centers = borders[:-1] + np.diff(borders) / 2
-    popt, _ = curve_fit(gaussian, centers, heights, p0=[1., 0., 1.])   # start values of (mean, amplitude, sd)
+    popt, _ = curve_fit(gaussian, centers, heights, p0=[1., 0., 1.])   # start values of the three parameters of gaussian
     xs = np.linspace(borders[0], borders[-1], 10000)
     plt.plot(xs, gaussian(xs, *popt), label="fit", linewidth=2.5)
     plt.xlabel("Residuals", fontweight="bold", fontsize=LAB)

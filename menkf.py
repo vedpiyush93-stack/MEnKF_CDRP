@@ -3,8 +3,8 @@ weights together, and returns a predictive distribution (hence a prediction inte
 
 Each of the four arms is a 100-8-1 perceptron (817 parameters) that reads one 100-dimensional embedding.
 One ensemble member holds [arm 1 | arm 2 | arm 3 | arm 4 | 4 weight logits | variance state]: 3276 numbers
-(d = 3273 in the paper; the code carries three unused columns behind the variance state. They start at zero, receive
-the same noise as every other column after each update and are never read. They are kept because they take part in
+(d = 3273 in the paper; the code carries three unused columns behind the variance state. They start at zero, are
+updated and receive the same noise as every other column, and are never read. They are kept because they take part in
 the random draws: without them the same seed would give other numbers than the saved fits).
 The prediction of a member is  sum_k s_k f_k(x)  with s = softmax(logits).
 

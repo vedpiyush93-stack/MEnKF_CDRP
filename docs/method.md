@@ -21,7 +21,7 @@ from the command line ([New runs](../README.md#new-runs)).
 
 | Item | In the code and the paper |
 |---|---|
-| **Each of the four networks** | 100 inputs → 8 hidden units (linear, no activation function) → 1 output: 817 parameters |
+| **Each of the four networks** | 100 inputs → 8 hidden units → 1 output: 817 parameters. In the code the hidden layer is linear (no activation function) |
 | **Parameters per ensemble member** | $`d = 4 \times 817 + 5 = 3273`$: the four networks, four model-averaging weights and one variance state. The code stores 3276 columns; the three extra ones are never read and are kept so that a seed gives the saved numbers |
 | **Batches** | $`T = 6`$: the 13,816 training rows are split at random into five batches of 2500 rows and one of 1316; each pass goes through the six batches in a new random order |
 | **Stopping rule** | a reference value of the training RMSE is replaced whenever an update is at least 1 % below it; training stops after 6 successive updates (one pass) without a replacement; the update with the lowest training RMSE is reported |
@@ -46,7 +46,7 @@ Where each part of the method is in [`menkf.py`](../menkf.py).
 | $`\sigma^{2}_{y_t} = \log(1 + e^{\bar{b}})`$ below Equation (11) | `softplus`, called in `update` |
 | Batches, stopping rule and the reported update (Section 4.2) | the loop in `run` |
 | Prediction, 95 % interval, RMSPE, ρ, coverage and width (Section 4.2) | `summarize` |
-| Tables 1 to 4: mean ± standard deviation over the seeds | `tables` in [`reproduce.py`](../reproduce.py) |
+| Tables 1 to 4: mean ± sample standard deviation ($`n - 1`$) over the seeds | `tables` in [`reproduce.py`](../reproduce.py) |
 | Figures 1 to 6 | [`figures.py`](../figures.py) |
 
 ## The four arms

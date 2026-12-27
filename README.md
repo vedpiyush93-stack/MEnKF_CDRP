@@ -156,8 +156,8 @@ pip install -r requirements.txt
 | Run | Time | What it does |
 |---|---|---|
 | `python reproduce.py` | 1 second | Tables 1 to 4, checked against the paper |
-| `python reproduce.py --refit` | 3 minutes | steps 4 and 5 again, compared with the saved files |
-| `jupyter notebook MEnKF_CDRP.ipynb` | 20 seconds | all five steps, with the paper's tables |
+| `python reproduce.py --refit` | 1 to 3 minutes | steps 4 and 5 again, compared with the saved files |
+| `jupyter notebook MEnKF_CDRP.ipynb` | a few seconds | all five steps, with the paper's tables |
 
 `python reproduce.py --refit` fits all 20 models and draws Figures 1 to 6 again. It ends like this:
 
@@ -179,7 +179,7 @@ Figures 1 to 6 redrawn in rerun/figures: 6 of 6 byte-identical to figures/
 A rerun never overwrites a saved file: everything it produces goes to `rerun/`. Each fit needs about 2.6 GB of memory
 and the fits run in parallel; with less memory add `--workers 2`.
 
-**3. From the raw files** (optional, needs TensorFlow, 8 minutes)
+**3. From the raw files** (optional, needs TensorFlow, 3 to 8 minutes)
 
 ```bash
 python3.11 -m venv .venv-base && source .venv-base/bin/activate
@@ -206,10 +206,10 @@ of the paper and draws the figures. Everything goes to `rerun/<name>/`, and the 
 # one more seed of Scenario 1                                  (30 seconds)
 python new_run.py --scenario 1 --seeds 11
 
-# both scenarios with 10 other seeds                           (3 minutes)
+# both scenarios with 10 other seeds                           (1 to 3 minutes)
 python new_run.py --seeds 11-20 --name seeds_11_20
 
-# the 20 fits of the paper with another setting                (1 minute)
+# the 20 fits of the paper with another setting                (under a minute)
 python new_run.py --ensemble-size 1000 --name N_1000
 ```
 
@@ -246,10 +246,12 @@ Figures  rerun/seeds_11_20/figures/  drawn from seed 11, like the figures of the
 | `--sigma2-targetvar` | $`\sigma^{2}_{\mathrm{TargetVar}}`$, the variance of the initial response-variance state | 0.01 |
 | `--batch-size` | rows per update | 2500 |
 | `--patience` | stopping rule: updates without an improvement | 6 |
-| `--min-delta` | stopping rule: the smallest improvement that counts | 0.01 |
+| `--min-delta` | stopping rule: the smallest improvement that counts | 0.01 (1 %) |
+| `--max-epochs` | cap on the passes over the training rows (never reached) | 50 |
 
 An option that is left out keeps the value of the paper. `--name` is the folder of the run, `rerun/<name>/`
-(`rerun/new_run/` if left out). `python new_run.py -h` lists every option, and
+(`rerun/new_run/` if left out). Give each run its own name: a second run with the same name replaces the fits of the
+same scenario and seed and leaves the others. `python new_run.py -h` lists every option, and
 [Method and settings](docs/method.md) explains each setting.
 
 **What a run leaves in `rerun/<name>/`**
@@ -257,7 +259,7 @@ An option that is left out keeps the value of the paper. `--name` is the folder 
 | File | What it holds |
 |---|---|
 | `all_seed11.json` | one fit: RMSPE, coverage, width, ρ, model-averaging weights, settings, and every update |
-| `all_seed11.npz` | its predictions and interval limits for the test rows, with the observed responses |
+| `all_seed11.npz` | its predictions and interval limits for the test rows, the observed responses, and the order of the rows (`rows`) |
 | `all_seed11_ensemble.npy` | the fitted ensemble, saved for the first seed of the run |
 | `figures/` | the figures, drawn from the first seed like those of the paper |
 
@@ -289,7 +291,8 @@ python new_run.py --embeddings rerun/embeddings/arms.npz --name retrained
 
 A retrained base model does not land on the saved one, even with the same seed, because GPU arithmetic is not
 bit-reproducible. The new tables will be close to the paper's, not equal
-([why](docs/reproducibility.md#base-models)). The same chain is the `RETRAIN_BASE` switch of the notebook.
+([why](docs/reproducibility.md#base-models)). The `RETRAIN_BASE` switch of the notebook runs steps 2 to 5 of
+this chain.
 
 </details>
 
@@ -334,7 +337,8 @@ X_train, y_train, X_test, y_test = menkf.load("embeddings/arms.npz", "all")
 pred, lower, upper = menkf.predict(ens, X_test)
 ```
 
-`new_run.py` saves the same kind of file for the first seed of every run.
+The saved fit `results/all_seed1.npz` holds the same test rows in the shuffled order `rows`, so `pred[rows]` equals its
+`pred`. `new_run.py` saves the same kind of files for the first seed of every run.
 
 ## Details
 

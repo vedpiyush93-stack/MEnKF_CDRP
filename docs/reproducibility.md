@@ -50,8 +50,10 @@ differences between seeds (the ± in the tables) are far larger than this.
 
 ## Environments
 
-Two environments were used. The exact versions are pinned in the two requirement files, and `environment/` lists every
-package of both.
+Two environments were used. The exact versions are pinned in the two requirement files. `environment/` lists every
+package of the MEnKF-ANN environment and of the environment in which the base models were trained; the five packages
+of `requirements-base.txt` that only draw the figures and run the notebook were added to it later and are not in that
+list.
 
 | | Used for | Python | Main packages |
 |---|---|---|---|
@@ -66,7 +68,7 @@ pip install -r requirements-base.txt
 
 `tensorflow-metal` is the Apple GPU backend and is installed on Apple-silicon Macs only. On other machines TensorFlow
 uses its own CPU or GPU backend; add `--device cpu` to the `base_models.py` commands to force the CPU. On Windows the
-environment is activated with `.venv\Scripts\activate`. We ran everything on macOS only.
+environment is activated with `.venv-base\Scripts\activate`. We ran everything on macOS only.
 
 ## Machine, time and memory
 
@@ -76,8 +78,8 @@ environment is activated with `.venv\Scripts\activate`. We ran everything on mac
 | System | macOS 27.2.1 |
 | Base models | trained on the GPU (tensorflow-metal): 18 minutes for DeepCDR, 32 for DualGCN |
 | MEnKF-ANN | CPU, numpy with Apple's Accelerate library: 20 seconds and about 2.6 GB of memory per fit |
-| All 20 fits | 2 to 3 minutes in 8 processes (about 21 GB); 5 minutes with the numpy of `requirements-base.txt` |
-| Disk | about 670 MB for the clone (260 MB to download), 370 MB for the Python environment, 1.6 GB for the base-model environment |
+| All 20 fits | 1 to 3 minutes in 8 processes (about 21 GB); 5 minutes with the numpy of `requirements-base.txt` |
+| Disk | about 670 MB for the clone (260 MB to download), about 450 MB for the Python environment, 1.6 GB for the base-model environment |
 
 The 20 fits run in parallel, in half as many processes as the computer has cores. With less memory, run fewer at a
 time: `python reproduce.py --refit --workers 2` needs about 5 GB. The results do not depend on the number of processes.
