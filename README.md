@@ -213,6 +213,9 @@ python new_run.py --seeds 11-20 --name seeds_11_20
 python new_run.py --ensemble-size 1000 --name N_1000
 ```
 
+The third command shows what a setting does: with 1000 ensemble members instead of 3000 the intervals are narrower
+and cover about 93 % of the test responses instead of about 96 %.
+
 The second command ends like this, with your numbers in the columns `this run`:
 
 ```text
