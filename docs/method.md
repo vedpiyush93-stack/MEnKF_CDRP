@@ -15,7 +15,8 @@ from the command line ([New runs](../README.md#new-runs)).
 | Variance of the initial model-averaging weights | $`\sigma^{2}_{\mathrm{AvgWeights}}`$ | 0.25 | `--sigma2-avgweights` | `var_weight_weights` |
 | Variance of the initial response-variance state | $`\sigma^{2}_{\mathrm{TargetVar}}`$ | 0.01 | `--sigma2-targetvar` | `var_D` |
 | Batch size | $`T = 6`$ batches | 2500 rows | `--batch-size` | `batch_size` |
-| Stopping rule | Section 4.2 | 6 updates, 1 % | `--patience`, `--min-delta` | `patience`, `min_delta` |
+| Stopping rule: updates without an improvement | Section 4.2 | 6 | `--patience` | `patience` |
+| Stopping rule: the smallest improvement that counts | Section 4.2 | 1 % | `--min-delta` | `min_delta` |
 | Cap on the passes through the training rows | not reached by any fit | 50 | `--max-epochs` | `max_epochs` |
 
 | Item | In the code and the paper |
