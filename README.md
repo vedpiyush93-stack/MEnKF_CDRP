@@ -155,11 +155,11 @@ pip install -r requirements.txt
 
 | Run | Time | What it does |
 |---|---|---|
-| `python reproduce.py` | 1 second | Tables 1 to 4 from the saved fits, checked against the paper |
-| `python reproduce.py --refit` | 3 minutes | steps 4 and 5 again: all 20 fits and Figures 1 to 6, compared with the saved ones |
-| `jupyter notebook MEnKF_CDRP.ipynb` | 20 seconds | all five steps, with the paper's tables and captions |
+| `python reproduce.py` | 1 second | Tables 1 to 4, checked against the paper |
+| `python reproduce.py --refit` | 3 minutes | steps 4 and 5 again, compared with the saved files |
+| `jupyter notebook MEnKF_CDRP.ipynb` | 20 seconds | all five steps, with the paper's tables |
 
-`python reproduce.py --refit` ends like this:
+`python reproduce.py --refit` fits all 20 models and draws Figures 1 to 6 again. It ends like this:
 
 ```text
                      Scenario 1        Scenario 2        as in the paper
@@ -245,8 +245,8 @@ Figures  rerun/seeds_11_20/figures/  drawn from seed 11, like the figures of the
 | `--sigma2-avgweights` | $`\sigma^{2}_{\mathrm{AvgWeights}}`$, the variance of the initial model-averaging weights | 0.25 |
 | `--sigma2-targetvar` | $`\sigma^{2}_{\mathrm{TargetVar}}`$, the variance of the initial response-variance state | 0.01 |
 | `--batch-size` | rows per update | 2500 |
-| `--patience` | stopping rule: stop after this many updates without an improvement | 6 |
-| `--min-delta` | stopping rule: an improvement lowers the training RMSE by at least this share | 0.01 |
+| `--patience` | stopping rule: updates without an improvement | 6 |
+| `--min-delta` | stopping rule: the smallest improvement that counts | 0.01 |
 
 An option that is left out keeps the value of the paper. `--name` is the folder of the run, `rerun/<name>/`
 (`rerun/new_run/` if left out). `python new_run.py -h` lists every option, and
