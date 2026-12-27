@@ -104,10 +104,10 @@ so the chain can be picked up at any step.
 
 | Step | Script | Reads → writes | In the paper |
 |---|---|---|---|
-| **1 · Data** | [`prep.py`](prep.py) | `raw/` → `data/` | the data of Section 2, split into D_dom and D_tar (Section 4.1) |
-| **2 · Base models** | [`base_models.py`](base_models.py) | `data/` → `models/` | DeepCDR and DualGCN, trained on D_dom (Section 4.1) |
-| **3 · Embeddings** | [`build_arms.py`](build_arms.py) | `models/` → `embeddings/` | the four embeddings of every D_tar row (Section 4.1) |
-| **4 · MEnKF-ANN** | [`menkf.py`](menkf.py) | `embeddings/` → `results/` | the method of Section 3, with the settings of Section 4.2 |
+| **1 · Data** | [`prep.py`](prep.py) | `raw/` → `data/` | Sections 2 and 4.1: the data and its split |
+| **2 · Base models** | [`base_models.py`](base_models.py) | `data/` → `models/` | Section 4.1: DeepCDR and DualGCN |
+| **3 · Embeddings** | [`build_arms.py`](build_arms.py) | `models/` → `embeddings/` | Section 4.1: the four embeddings |
+| **4 · MEnKF-ANN** | [`menkf.py`](menkf.py) | `embeddings/` → `results/` | Sections 3 and 4.2: the method and its settings |
 | **5 · Tables and figures** | [`reproduce.py`](reproduce.py), [`figures.py`](figures.py) | `results/` → `figures/` | Tables 1 to 4, Figures 1 to 6 |
 
 Three files run the chain for you:
@@ -155,9 +155,9 @@ pip install -r requirements.txt
 
 | Run | Time | What it does |
 |---|---|---|
-| `python reproduce.py` | 1 second | builds Tables 1 to 4 from the saved fits and checks them against the paper |
-| `python reproduce.py --refit` | 3 minutes | runs steps 4 and 5 again: all 20 fits and Figures 1 to 6, compared with the saved ones |
-| `jupyter notebook MEnKF_CDRP.ipynb` | 20 seconds | shows all five steps, with the tables and captions of the paper |
+| `python reproduce.py` | 1 second | Tables 1 to 4 from the saved fits, checked against the paper |
+| `python reproduce.py --refit` | 3 minutes | steps 4 and 5 again: all 20 fits and Figures 1 to 6, compared with the saved ones |
+| `jupyter notebook MEnKF_CDRP.ipynb` | 20 seconds | all five steps, with the paper's tables and captions |
 
 `python reproduce.py --refit` ends like this:
 
@@ -245,7 +245,8 @@ Figures  rerun/seeds_11_20/figures/  drawn from seed 11, like the figures of the
 | `--sigma2-avgweights` | $`\sigma^{2}_{\mathrm{AvgWeights}}`$, the variance of the initial model-averaging weights | 0.25 |
 | `--sigma2-targetvar` | $`\sigma^{2}_{\mathrm{TargetVar}}`$, the variance of the initial response-variance state | 0.01 |
 | `--batch-size` | rows per update | 2500 |
-| `--patience`, `--min-delta` | the stopping rule | 6 updates, 1 % |
+| `--patience` | stopping rule: stop after this many updates without an improvement | 6 |
+| `--min-delta` | stopping rule: an improvement lowers the training RMSE by at least this share | 0.01 |
 
 An option that is left out keeps the value of the paper. `--name` is the folder of the run, `rerun/<name>/`
 (`rerun/new_run/` if left out). `python new_run.py -h` lists every option, and
