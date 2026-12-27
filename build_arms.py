@@ -1,4 +1,4 @@
-"""Put the base-model embeddings of the 17,316 D_tar rows into the form MEnKF-ANN reads.
+"""Step 3 of 5. Put the base-model embeddings of the 17,316 D_tar rows into the form MEnKF-ANN reads.
 
     python build_arms.py [folder with the *.emb_test.npz files] [output file]
                                                        # defaults: models, rerun/embeddings/arms.npz

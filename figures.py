@@ -1,8 +1,9 @@
-"""The six figures of the paper, from the saved test predictions of one MEnKF-ANN fit (seed 1 in the paper).
+"""Step 5 of 5. The six figures of the paper, from the saved test predictions of one MEnKF-ANN fit (seed 1 in the paper).
 
     python figures.py [results folder] [output folder] [seed]        # defaults: results, rerun/figures, 1
 
 The saved figures of the paper are in figures/; a new drawing goes to rerun/figures unless another folder is given.
+reproduce.py and new_run.py call make() below, so the figures seldom need to be drawn by hand.
 
 Scatter plots and residual histograms are 600 dpi at their printed width of 11 cm, the interval plots 600 dpi at the
 full page width. Files are plain RGB PNGs named as in the manuscript source.
@@ -47,7 +48,8 @@ def gaussian(x, mean, amplitude, sd):
 
 
 def scenario_figures(scenario, y, pred, lower, upper, outdir):
-    scat, hist, cis = (f"{outdir}/{n}" for n in NAMES[scenario])
+    names = NAMES.get(scenario) or (f"scatter_{scenario}.PNG", f"resids_{scenario}.PNG", f"CIs_{scenario}.PNG")
+    scat, hist, cis = (f"{outdir}/{n}" for n in names)
 
     fig = plt.figure()                                   # observed against predicted
     plt.scatter(y, pred, alpha=0.1)
@@ -91,11 +93,12 @@ def paths(outdir="figures"):
     return [f"{outdir}/{NAMES[sc][k]}" for sc in NAMES for k in (0, 2, 1)]
 
 
-def make(results="results", outdir="rerun/figures", seed=1):
-    """Draw the six figures from the fits of the given seed; returns the files in the order of Figures 1 to 6."""
+def make(results="results", outdir="rerun/figures", seed=1, scenarios=None):
+    """Draw the six figures from the fits of the given seed; returns the files in the order of Figures 1 to 6.
+    scenarios: draw only these (three figures each); default: both scenarios of the paper."""
     os.makedirs(outdir, exist_ok=True)
     paths = []
-    for sc in NAMES:
+    for sc in scenarios or NAMES:
         z = np.load(f"{results}/{sc}_seed{seed}.npz")
         paths += scenario_figures(sc, z["y"].astype("float64"), z["pred"], z["lower"], z["upper"], outdir)
     return paths

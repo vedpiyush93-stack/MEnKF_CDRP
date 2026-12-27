@@ -4,17 +4,19 @@
 
 ## MEnKF-ANN
 
-The settings of Section 4.2 of the paper. In the code they are `menkf.PAPER`.
+The settings of Section 4.2 of the paper. In the code they are `menkf.PAPER`, and `new_run.py` changes any of them
+from the command line ([New runs](../README.md#new-runs)).
 
-| Setting | In the paper | Value | In `menkf.PAPER` |
-|---|---|---|---|
-| Ensemble size | $`N`$ | 3000 | `size_ens` |
-| Variance of the noise added after each update | $`\sigma^{2}_{\mathrm{fudge}}`$ | 0.02 | `fudging_var` |
-| Variance of the initial network weights | $`\sigma^{2}_{\mathrm{ANNs}}`$ | 0.1 | `var_weights` |
-| Variance of the initial model-averaging weights | $`\sigma^{2}_{\mathrm{AvgWeights}}`$ | 0.25 | `var_weight_weights` |
-| Variance of the initial response-variance state | $`\sigma^{2}_{\mathrm{TargetVar}}`$ | 0.01 | `var_D` |
-| Batch size | | 2500 rows | `batch_size` |
-| Stopping rule | | 6 updates, 1 % | `patience`, `min_delta` |
+| Setting | In the paper | Value | Option of `new_run.py` | In `menkf.PAPER` |
+|---|---|---|---|---|
+| Ensemble size | $`N`$ | 3000 | `--ensemble-size` | `size_ens` |
+| Variance of the noise added after each update | $`\sigma^{2}_{\mathrm{fudge}}`$ | 0.02 | `--sigma2-fudge` | `fudging_var` |
+| Variance of the initial network weights | $`\sigma^{2}_{\mathrm{ANNs}}`$ | 0.1 | `--sigma2-anns` | `var_weights` |
+| Variance of the initial model-averaging weights | $`\sigma^{2}_{\mathrm{AvgWeights}}`$ | 0.25 | `--sigma2-avgweights` | `var_weight_weights` |
+| Variance of the initial response-variance state | $`\sigma^{2}_{\mathrm{TargetVar}}`$ | 0.01 | `--sigma2-targetvar` | `var_D` |
+| Batch size | $`T = 6`$ batches | 2500 rows | `--batch-size` | `batch_size` |
+| Stopping rule | Section 4.2 | 6 updates, 1 % | `--patience`, `--min-delta` | `patience`, `min_delta` |
+| Cap on the passes through the training rows | not reached by any fit | 50 | `--max-epochs` | `max_epochs` |
 
 | Item | In the code and the paper |
 |---|---|
@@ -28,6 +30,23 @@ The settings of Section 4.2 of the paper. In the code they are `menkf.PAPER`.
 | **Coverage, width** | share of the test rows whose observed response lies inside their interval; mean length of the intervals |
 | **RMSPE, ρ** | root mean squared prediction error on the test rows; Pearson correlation between observed and predicted test responses |
 | **Seeds** | 1 to 10 for each scenario. The seed fixes the initial ensemble, the assignment of the training rows to batches, the order of the batches and the perturbations of every update |
+
+## From the paper to the code
+
+Where each part of the method is in [`menkf.py`](../menkf.py).
+
+| In the paper | In the code |
+|---|---|
+| The four ANNs $`f^{*}_{1}, f^{*}_{2}, g^{*}_{1}, g^{*}_{2}`$ (Sections 3.1 and 4.1) | `arm` |
+| Model-averaging weights $`s_t`$: softmax of $`a_t`$ (Section 3) | `softmax`, called in `forward` |
+| Model-averaged prediction $`H_t X_t G_t`$, Equation (7) | `forward` |
+| Initial ensemble $`U^{0} \sim \mathcal{N}(0, S_d)`$, Equation (10) | the first lines of `run` |
+| Update of the ensemble, Equation (11) | `update` |
+| $`\sigma^{2}_{y_t} = \log(1 + e^{\bar{b}})`$ below Equation (11) | `softplus`, called in `update` |
+| Batches, stopping rule and the reported update (Section 4.2) | the loop in `run` |
+| Prediction, 95 % interval, RMSPE, ρ, coverage and width (Section 4.2) | `summarize` |
+| Tables 1 to 4: mean ± standard deviation over the seeds | `tables` in [`reproduce.py`](../reproduce.py) |
+| Figures 1 to 6 | [`figures.py`](../figures.py) |
 
 ## The four arms
 

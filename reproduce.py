@@ -5,9 +5,9 @@
                                      # and compare everything with the saved files                      (2 minutes)
     python reproduce.py --from-raw   # the same, starting from the raw files: data -> embeddings from the
                                      # saved DeepCDR and DualGCN weights -> fits -> tables and figures  (needs TensorFlow)
-    python reproduce.py --results rerun/results      # the tables of any other folder of fits (seeds 1 to 10)
 
 A rerun never overwrites a saved file: everything it produces goes to rerun/.
+For other seeds, settings or embeddings, use new_run.py.
 """
 import argparse, importlib.util, json, subprocess, sys
 import numpy as np
@@ -20,18 +20,18 @@ PRINTED = {   # Tables 1 to 4 as printed in the paper, in the order of ROWS
     "abl": ["1.288 ± 0.008", "95.80 ± 0.66", "5.49 ± 0.23", "0.893 ± 0.001", "0.46 ± 0.14", "0.54 ± 0.14"]}
 
 
-def tables(results="results"):
-    """Tables 1 to 4, per scenario in the order of ROWS: mean ± standard deviation over the 10 seeds, rounded as in
-    the paper.
+def tables(results="results", seeds=SEEDS, scenarios=None):
+    """Tables 1 to 4, per scenario in the order of ROWS: mean ± standard deviation over the seeds (the 10 seeds of
+    the paper by default), rounded as in the paper. With a single seed, the value alone.
     The weight of a base model is the sum of the model-averaging weights of its two networks."""
     out = {}
-    for sc in menkf.SCENARIOS:
-        fits = [json.load(open(f"{results}/{sc}_seed{s}.json"))["best"] for s in SEEDS]
+    for sc in scenarios or menkf.SCENARIOS:
+        fits = [json.load(open(f"{results}/{sc}_seed{s}.json"))["best"] for s in seeds]
         w = np.array([f["weights"] for f in fits])
         columns = [(np.array([f["rmse"] for f in fits]), 3), (100 * np.array([f["coverage"] for f in fits]), 2),
                    (np.array([f["width"] for f in fits]), 2), (np.array([f["pearson"] for f in fits]), 3),
                    (w[:, 0] + w[:, 1], 2), (w[:, 2] + w[:, 3], 2)]
-        out[sc] = [f"{v.mean():.{d}f} ± {v.std(ddof=1):.{d}f}" for v, d in columns]
+        out[sc] = [f"{v.mean():.{d}f} ± {v.std(ddof=1):.{d}f}" if len(v) > 1 else f"{v[0]:.{d}f}" for v, d in columns]
     return out
 
 
@@ -51,11 +51,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Reproduce the tables and figures of the paper.")
     p.add_argument("--refit", action="store_true", help="refit the 20 MEnKF-ANN fits and redraw the figures")
     p.add_argument("--from-raw", action="store_true", help="first rebuild the data and the embeddings too (needs TensorFlow)")
-    p.add_argument("--results", default=None, help="only print the tables of the fits in this folder")
     p.add_argument("--workers", type=int, default=None, help="fits run at the same time; each needs about 2.6 GB "
                                                              "(default: half the cores)")
     a = p.parse_args()
-    arms, results = "embeddings/arms.npz", a.results or "results"
+    arms, results = "embeddings/arms.npz", "results"
     if a.from_raw:
         if importlib.util.find_spec("tensorflow") is None:
             sys.exit("--from-raw needs TensorFlow: use the environment of requirements-base.txt (see the README)")
@@ -86,4 +85,4 @@ if __name__ == "__main__":
         print(f"Refits against the saved fits (every test prediction and interval limit of the 20 fits):\n"
               f"    largest difference {difference(results):.1e}")
         print(f"Figures 1 to 6 redrawn in rerun/figures: {same} of {len(new)} byte-identical to figures/")
-    sys.exit(0 if ok or a.results else 1)
+    sys.exit(0 if ok else 1)

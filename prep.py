@@ -1,4 +1,4 @@
-"""Build the inputs of the base models from the raw files in raw/ (how data/prep.npz was made).
+"""Step 1 of 5. Build the inputs of the base models from the raw files in raw/ (how data/prep.npz was made).
 
     python prep.py [output file]        # default rerun/data/prep.npz; the result is compared with data/prep.npz
 

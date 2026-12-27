@@ -1,4 +1,4 @@
-"""MEnKF-ANN: a matrix ensemble Kalman filter that fits four small neural networks and their model-averaging
+"""Step 4 of 5. MEnKF-ANN: a matrix ensemble Kalman filter that fits four small neural networks and their model-averaging
 weights together, and returns a predictive distribution (hence a prediction interval) for every response.
 
 Each of the four arms is a 100-8-1 perceptron (817 parameters) that reads one 100-dimensional embedding.
@@ -8,11 +8,12 @@ the same noise as every other column after each update and are never read. They 
 the random draws: without them the same seed would give other numbers than the saved fits).
 The prediction of a member is  sum_k s_k f_k(x)  with s = softmax(logits).
 
-    python menkf.py --scenario all --seed 1        # one fit with the paper's settings, written to rerun/results/
-
 Everything random is drawn from the seed, so a fit is reproduced by running it again.
+
+This file is the method. To run it:   python reproduce.py --refit   the 20 fits of the paper, checked against the saved ones
+                                       python new_run.py             other seeds, settings or embeddings
 """
-import argparse, json, multiprocessing, os, random, time
+import json, multiprocessing, os, random, time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 from scipy.stats import pearsonr
@@ -28,6 +29,7 @@ PAPER = dict(                  # the settings used in the paper (Section 4.2)
     min_delta=0.01,            # ... without the training RMSE falling at least 1 % below its reference value
     max_epochs=50)             # safety cap; the fits stop after 11 to 20 updates
 TRAIN, TEST = slice(0, 13816), slice(13816, 17316)   # rows of D_tar used to fit MEnKF-ANN and to test it
+# the two scenarios of the paper; "all" and "abl" are their names in the saved files (all_seed1.json, abl_seed1.json)
 SCENARIOS = {"all": "Scenario 1 (all omics)", "abl": "Scenario 2 (methylation and CNV only)"}
 HID, DIM = 8, 100
 ANN = DIM * HID + HID + HID + 1    # 817 parameters per arm
@@ -92,23 +94,32 @@ def summarize(G, y):
                 coverage=float(((y >= lo) & (y <= hi)).mean()), width=float((hi - lo).mean())), pred, lo, hi
 
 
-def load(arms, scenario):
+def label(scenario):
+    """'all' -> 'Scenario 1'; any other name (your own embeddings) is returned as it is."""
+    return SCENARIOS.get(scenario, scenario).split(" (")[0]
+
+
+def load(arms, scenario, n_train=None):
     """The four 100-d embeddings (stored in single precision, used in double precision) and the response (single
-    precision), split into train and test rows."""
+    precision), split into train and test rows. The rows are those of the paper (TRAIN, TEST), unless n_train is
+    given: then the first n_train rows of the file are the training rows and the rest the test rows."""
     z = np.load(arms)
     X = [z[f"{scenario}_{k}"].astype("float64") for k in range(1, 5)]
     y = z["y"]
-    return [x[TRAIN] for x in X], y[TRAIN].astype("float32"), [x[TEST] for x in X], y[TEST].astype("float32")
+    tr, te = (TRAIN, TEST) if n_train is None else (slice(0, n_train), slice(n_train, None))
+    return [x[tr] for x in X], y[tr].astype("float32"), [x[te] for x in X], y[te].astype("float32")
 
 
-def run(scenario, seed, arms="embeddings/arms.npz", outdir="rerun/results", save_ensemble=False, verbose=True, **settings):
+def run(scenario, seed, arms="embeddings/arms.npz", outdir="rerun/results", save_ensemble=False, verbose=True,
+        n_train=None, **settings):
     """Fit MEnKF-ANN on the training rows and evaluate on the test rows. Writes <scenario>_seed<seed>.json (metrics,
-    weights, per-update history) and .npz (test predictions, observed values, interval limits, test row order)."""
+    weights, per-update history) and .npz (test predictions, observed values, interval limits, test row order).
+    settings: any entry of PAPER, to replace its value."""
     c = {**PAPER, **settings}
     t0 = time.time()
     random.seed(seed)
     rng = np.random.default_rng(seed)
-    X_tr, y_tr, X_te, y_te = load(arms, scenario)
+    X_tr, y_tr, X_te, y_te = load(arms, scenario, n_train)
     y_tr = y_tr.reshape(-1, 1)
     rows = random.sample(range(len(y_te)), k=len(y_te))            # the test rows are shuffled; their order is saved as `rows`
     X_te = [x[rows] for x in X_te]; y_te = y_te[rows].reshape(-1, 1)
@@ -155,23 +166,27 @@ def run(scenario, seed, arms="embeddings/arms.npz", outdir="rerun/results", save
     if save_ensemble:
         np.save(tag + "_ensemble.npy", best_ens)                   # the reported ensemble, N x 3276
     if verbose:
-        print(f"{scenario} seed {seed}: stopped after {len(history)} updates, reported update {best['update']}; test RMSPE "
+        print(f"{label(scenario)}, seed {seed}: stopped after {len(history)} updates, reported update {best['update']}; test RMSPE "
               f"{best['rmse']:.3f}, rho {best['pearson']:.3f}, coverage {100 * best['coverage']:.2f} %, width {best['width']:.2f} "
               f"({best['seconds']} s)", flush=True)
     return best
 
 
-def run_all(arms="embeddings/arms.npz", outdir="rerun/results", scenarios=("all", "abl"), seeds=range(1, 11), workers=None, **settings):
-    """Every fit of the paper (2 scenarios x 10 seeds), in parallel processes. The seed-1 ensembles are saved too."""
+def run_all(arms="embeddings/arms.npz", outdir="rerun/results", scenarios=("all", "abl"), seeds=range(1, 11), workers=None,
+            n_train=None, **settings):
+    """One fit per scenario and seed, in parallel processes; with the defaults, the 20 fits of the paper (2 scenarios
+    x 10 seeds). The fitted ensemble of the first seed is saved too (seed 1 in the paper)."""
+    seeds = list(seeds)
     workers = workers or max(1, (os.cpu_count() or 2) // 2)
     for v in ("OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ.setdefault(v, "2")                              # threads per worker; the results do not depend on it
     fresh = multiprocessing.get_context("spawn")                 # new processes, so that the thread limit holds on every system
     with ProcessPoolExecutor(workers, mp_context=fresh) as pool:
-        jobs = [pool.submit(run, sc, s, arms, outdir, s == 1, False, **settings) for sc in scenarios for s in seeds]
+        jobs = [pool.submit(run, sc, s, arms, outdir, s == seeds[0], False, n_train, **settings)
+                for sc in scenarios for s in seeds]
         for j in as_completed(jobs):
             b = j.result()
-            print(f"{b['scenario']} seed {b['seed']:2d}: {b['updates']} updates, test RMSPE {b['rmse']:.3f}, "
+            print(f"{label(b['scenario'])}, seed {b['seed']:2d}: {b['updates']} updates, test RMSPE {b['rmse']:.3f}, "
                   f"coverage {100 * b['coverage']:.2f} %, width {b['width']:.2f} ({b['seconds']} s)", flush=True)
 
 
@@ -180,14 +195,3 @@ def predict(ens, X):
     G, _ = forward(X, ens)
     lo, hi = np.percentile(G, (2.5, 97.5), axis=0)
     return G.mean(0), lo, hi
-
-
-if __name__ == "__main__":
-    a = argparse.ArgumentParser(description="One MEnKF-ANN fit with the paper's settings.")
-    a.add_argument("--scenario", choices=list(SCENARIOS), required=True)
-    a.add_argument("--seed", type=int, required=True)
-    a.add_argument("--arms", default="embeddings/arms.npz")
-    a.add_argument("--outdir", default="rerun/results")
-    a.add_argument("--save-ensemble", action="store_true")
-    args = a.parse_args()
-    run(args.scenario, args.seed, args.arms, args.outdir, args.save_ensemble)

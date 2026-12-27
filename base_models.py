@@ -1,4 +1,4 @@
-"""The two base models, DeepCDR and DualGCN, with 100-dimensional embeddings: train them, or load trained weights.
+"""Step 2 of 5. The two base models, DeepCDR and DualGCN, with 100-dimensional embeddings: train them, or load trained weights.
 
     python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 --outdir rerun/models   # train DeepCDR
     python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 --outdir rerun/models   # train DualGCN

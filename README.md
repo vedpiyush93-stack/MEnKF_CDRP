@@ -14,7 +14,7 @@ Ved Piyush · Gayara Demini Fernando · Ruibo Zhang · M. Ryan Weil · Ranadip P
 ![Refit: difference 0](https://img.shields.io/badge/refit%20vs%20saved%20fits-difference%200-2ea44f)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-[Results](#results) · [Reproduce the paper](#reproduce-the-paper) · [New runs](#new-runs) · [What is where](#what-is-where) · [Details](#details)
+[Results](#results) · [How it fits together](#how-it-fits-together) · [Reproduce the paper](#reproduce-the-paper) · [New runs](#new-runs) · [Details](#details)
 
 </div>
 
@@ -97,6 +97,46 @@ intervals of the 3,500 test samples, ordered by their observed response. All six
 > weight is not determined separately from the size of its network's output. The weights vary with the seed and are not
 > a measure of each base model's importance.
 
+## How it fits together
+
+The work is a chain of five steps. Each step is one script, and everything a step writes is saved in this repository,
+so the chain can be picked up at any step.
+
+| Step | Script | Reads → writes | In the paper |
+|---|---|---|---|
+| **1 · Data** | [`prep.py`](prep.py) | `raw/` → `data/` | the data of Section 2, split into D_dom and D_tar (Section 4.1) |
+| **2 · Base models** | [`base_models.py`](base_models.py) | `data/` → `models/` | DeepCDR and DualGCN, trained on D_dom (Section 4.1) |
+| **3 · Embeddings** | [`build_arms.py`](build_arms.py) | `models/` → `embeddings/` | the four embeddings of every D_tar row (Section 4.1) |
+| **4 · MEnKF-ANN** | [`menkf.py`](menkf.py) | `embeddings/` → `results/` | the method of Section 3, with the settings of Section 4.2 |
+| **5 · Tables and figures** | [`reproduce.py`](reproduce.py), [`figures.py`](figures.py) | `results/` → `figures/` | Tables 1 to 4, Figures 1 to 6 |
+
+Three files run the chain for you:
+
+| File | What it does | Use it to |
+|---|---|---|
+| [`reproduce.py`](reproduce.py) | checks the saved results against the paper; with `--refit` it runs steps 4 and 5 again and compares them with the saved files | [reproduce the paper](#reproduce-the-paper) |
+| [`new_run.py`](new_run.py) | runs steps 4 and 5 with your own seeds, settings or embeddings | [make a new run](#new-runs) |
+| [`MEnKF_CDRP.ipynb`](MEnKF_CDRP.ipynb) | goes through all five steps and shows every table and figure | read the work from start to end |
+
+<details>
+<summary><b>Where each table, figure and setting of the paper is</b></summary>
+
+<br>
+
+| In the paper | Here |
+|---|---|
+| Tables 1 and 2 (Scenario 1) | `results/all_seed*.json` |
+| Tables 3 and 4 (Scenario 2) | `results/abl_seed*.json` |
+| Figures 1, 2, 3 (Scenario 1, seed 1) | `scatter_all_feats.PNG`, `CIs_all_feats.PNG`, `resisds_all_with_axes_new.PNG` in `figures/` |
+| Figures 4, 5, 6 (Scenario 2, seed 1) | `scatter_ablations.PNG`, `CIs_ablations.PNG`, `resids_ablations_with_axes_new.PNG` in `figures/` |
+| Model averaging, Equation (7), and the update of the ensemble, Equation (11) | `menkf.py` ([which function is which](docs/method.md#from-the-paper-to-the-code)) |
+| Settings of MEnKF-ANN (Section 4.2) | `menkf.PAPER` ([the list](docs/method.md#menkf-ann)) |
+| Modifications of the base models (Section 4.1) | `base_models.py` ([what changed](docs/method.md#base-models)) |
+
+In file names, `all` is Scenario 1 (all omics) and `abl` is Scenario 2 (methylation and CNV only).
+
+</details>
+
 ## Reproduce the paper
 
 Everything the paper reports is saved here: the data, the trained base models, their embeddings, all 20 fits, the
@@ -113,11 +153,11 @@ pip install -r requirements.txt
 
 **2. Run it**
 
-| Run | Time | What you get |
+| Run | Time | What it does |
 |---|---|---|
-| `python reproduce.py` | 1 second | Tables 1 to 4 from the saved fits, checked against the paper |
-| `python reproduce.py --refit` | 3 minutes | all 20 fits and Figures 1 to 6 computed again and compared with the saved ones |
-| `jupyter notebook MEnKF_CDRP.ipynb` | 20 seconds | every step from the data to the figures, with the paper's tables and captions |
+| `python reproduce.py` | 1 second | builds Tables 1 to 4 from the saved fits and checks them against the paper |
+| `python reproduce.py --refit` | 3 minutes | runs steps 4 and 5 again: all 20 fits and Figures 1 to 6, compared with the saved ones |
+| `jupyter notebook MEnKF_CDRP.ipynb` | 20 seconds | shows all five steps, with the tables and captions of the paper |
 
 `python reproduce.py --refit` ends like this:
 
@@ -147,8 +187,8 @@ pip install -r requirements-base.txt
 python reproduce.py --from-raw
 ```
 
-This rebuilds the data from `raw/`, recomputes the embeddings from the saved DeepCDR and DualGCN weights, refits
-MEnKF-ANN and redraws the figures, and compares each step with the saved files.
+This runs the chain from step 1: it rebuilds the data from `raw/`, recomputes the embeddings from the saved DeepCDR
+and DualGCN weights, refits MEnKF-ANN and redraws the figures, and compares each step with the saved files.
 
 > [!NOTE]
 > **How exact is exact?** On our machine, with `requirements.txt`, a refit equals the saved fits in every digit
@@ -159,28 +199,128 @@ MEnKF-ANN and redraws the figures, and compares each step with the saved files.
 
 ## New runs
 
-Everything below writes to `rerun/` and leaves the saved results alone.
-
-**Other seeds, other settings**
+`new_run.py` fits MEnKF-ANN again with your own choices (steps 4 and 5). It prints your results next to Tables 1 to 4
+of the paper and draws the figures. Everything goes to `rerun/<name>/`, and the saved results are never touched.
 
 ```bash
-# one new fit of Scenario 1 (--scenario abl: Scenario 2)
-python menkf.py --scenario all --seed 11
+# one more seed of Scenario 1                                  (30 seconds)
+python new_run.py --scenario 1 --seeds 11
+
+# both scenarios with 10 other seeds                           (3 minutes)
+python new_run.py --seeds 11-20 --name seeds_11_20
+
+# the 20 fits of the paper with another setting                (1 minute)
+python new_run.py --ensemble-size 1000 --name N_1000
 ```
+
+The second command ends like this, with your numbers in the columns `this run`:
+
+```text
+Results on the 3,500 test rows
+  this run    mean ± standard deviation over seeds 11 to 20
+  paper       Tables 1 to 4: mean ± standard deviation over seeds 1 to 10
+
+                     Scenario 1                      Scenario 2
+                     this run        paper           this run        paper
+RMSPE                …               1.285 ± 0.008   …               1.288 ± 0.008
+Coverage (%)         …               96.35 ± 0.72    …               95.80 ± 0.66
+Width                …               5.72 ± 0.39     …               5.49 ± 0.23
+ρ                    …               0.894 ± 0.002   …               0.893 ± 0.001
+Weight of DeepCDR    …               0.48 ± 0.17     …               0.46 ± 0.14
+Weight of DualGCN    …               0.52 ± 0.17     …               0.54 ± 0.14
+
+Fits     rerun/seeds_11_20/          files all_*: Scenario 1, files abl_*: Scenario 2
+Figures  rerun/seeds_11_20/figures/  drawn from seed 11, like the figures of the paper
+```
+
+**What you can change**
+
+| Option | What it is | Value in the paper |
+|---|---|---|
+| `--scenario` | `1` or `2` | both |
+| `--seeds` | one seed (`11`), a range (`11-20`) or a list (`1,5,9`) | 1 to 10 |
+| `--ensemble-size` | $`N`$, the number of ensemble members | 3000 |
+| `--sigma2-fudge` | $`\sigma^{2}_{\mathrm{fudge}}`$, the variance of the noise added after each update | 0.02 |
+| `--sigma2-anns` | $`\sigma^{2}_{\mathrm{ANNs}}`$, the variance of the initial network weights | 0.1 |
+| `--sigma2-avgweights` | $`\sigma^{2}_{\mathrm{AvgWeights}}`$, the variance of the initial model-averaging weights | 0.25 |
+| `--sigma2-targetvar` | $`\sigma^{2}_{\mathrm{TargetVar}}`$, the variance of the initial response-variance state | 0.01 |
+| `--batch-size` | rows per update | 2500 |
+| `--patience`, `--min-delta` | the stopping rule | 6 updates, 1 % |
+
+An option that is left out keeps the value of the paper. `--name` is the folder of the run, `rerun/<name>/`
+(`rerun/new_run/` if left out). `python new_run.py -h` lists every option, and
+[Method and settings](docs/method.md) explains each setting.
+
+**What a run leaves in `rerun/<name>/`**
+
+| File | What it holds |
+|---|---|
+| `all_seed11.json` | one fit: RMSPE, coverage, width, ρ, model-averaging weights, settings, and every update |
+| `all_seed11.npz` | its predictions and interval limits for the test rows, with the observed responses |
+| `all_seed11_ensemble.npy` | the fitted ensemble, saved for the first seed of the run |
+| `figures/` | the figures, drawn from the first seed like those of the paper |
+
+Files that start with `all` are Scenario 1 and files that start with `abl` are Scenario 2, as in `results/`.
+
+<details>
+<summary><b>Retrain DeepCDR and DualGCN first</b> (the whole chain, about an hour on a GPU)</summary>
+
+<br>
+
+This needs the TensorFlow environment of [From the raw files](#reproduce-the-paper) above.
+
+```bash
+# step 1: the data, written to rerun/data/prep.npz
+python prep.py
+
+# step 2: the two base models, written to rerun/models
+python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 \
+       --data rerun/data/prep.npz --outdir rerun/models
+python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 \
+       --data rerun/data/prep.npz --outdir rerun/models
+
+# step 3: their embeddings, written to rerun/embeddings/arms.npz
+python build_arms.py rerun/models rerun/embeddings/arms.npz
+
+# steps 4 and 5: the 20 fits, the tables and the figures, written to rerun/retrained
+python new_run.py --embeddings rerun/embeddings/arms.npz --name retrained
+```
+
+A retrained base model does not land on the saved one, even with the same seed, because GPU arithmetic is not
+bit-reproducible. The new tables will be close to the paper's, not equal
+([why](docs/reproducibility.md#base-models)). The same chain is the `RETRAIN_BASE` switch of the notebook.
+
+</details>
+
+<details>
+<summary><b>Combine your own models</b></summary>
+
+<br>
+
+MEnKF-ANN reads one file with the response of every row and four embeddings of every row, one per network. Each
+embedding has 100 columns.
 
 ```python
-import menkf
+import numpy as np
 
-# any setting of menkf.PAPER can be changed
-menkf.run("all", seed=1, size_ens=1000, fudging_var=0.05, outdir="rerun/my_settings")
-
-# 10 more seeds for both scenarios, in parallel
-menkf.run_all(seeds=range(11, 21), outdir="rerun/more_seeds")
+# y: the n responses.  E1 to E4: four arrays of n rows and 100 columns
+np.savez("my_embeddings.npz", y=y, mine_1=E1, mine_2=E2, mine_3=E3, mine_4=E4)
 ```
 
-In a script file, call `run_all` under `if __name__ == "__main__":`, because it starts worker processes.
+```bash
+# fit on the first 4000 rows of the file, test on the rest
+python new_run.py --embeddings my_embeddings.npz --train-rows 4000 --name mine
+```
 
-**Predict with a fitted ensemble**
+The four arrays are named `<name>_1` to `<name>_4`. Here the name is `mine`, and the files of the run start with it.
+Arrays 1 and 2 are the embeddings of one model and arrays 3 and 4 those of the other; the run reports the weight of
+each pair. The code is written for four networks and embeddings of 100 columns.
+
+</details>
+
+## Use a saved fit
+
+A fitted ensemble turns the four embeddings of any rows into predictions with 95 % prediction intervals.
 
 ```python
 import numpy as np, menkf
@@ -189,98 +329,17 @@ import numpy as np, menkf
 ens = np.load("results/all_seed1_ensemble.npy")
 X_train, y_train, X_test, y_test = menkf.load("embeddings/arms.npz", "all")
 
-# prediction and 95 % interval limits of every row
+# prediction and interval limits of every test row
 pred, lower, upper = menkf.predict(ens, X_test)
 ```
 
-<details>
-<summary><b>Retrain DeepCDR and DualGCN, then refit</b> (about an hour on a GPU, needs TensorFlow)</summary>
-
-<br>
-
-```bash
-# 1. data, written to rerun/data/prep.npz
-python prep.py
-
-# 2. the two base models, written to rerun/models
-python base_models.py --model cdr --batch 1024 --lr 1e-3 --epochs 100 \
-       --data rerun/data/prep.npz --outdir rerun/models
-python base_models.py --model gcn --batch 4096 --lr 2e-3 --epochs 110 \
-       --data rerun/data/prep.npz --outdir rerun/models
-
-# 3. their embeddings, in the form MEnKF-ANN reads
-python build_arms.py rerun/models rerun/embeddings/arms.npz
-
-# 4. the 20 fits, written to rerun/results
-python -c "import menkf; menkf.run_all(arms='rerun/embeddings/arms.npz')"
-
-# 5. tables and figures
-python reproduce.py --results rerun/results
-python figures.py rerun/results rerun/figures
-```
-
-Every step reads what the step before it wrote into `rerun/`. A retrained base model does not land on the saved one,
-even with the same seed, because GPU arithmetic is not bit-reproducible. The new tables will be close to the paper's,
-not equal ([why](docs/reproducibility.md#base-models)). The same chain is the `RETRAIN_BASE` switch of the notebook.
-
-</details>
-
-<details>
-<summary><b>Your own embeddings</b></summary>
-
-<br>
-
-MEnKF-ANN needs one file with the response `y` (n values) and four embeddings `E1` to `E4` of every row (each n × 100):
-
-```python
-import numpy as np, menkf
-
-np.savez("my_arms.npz", y=y, mine_1=E1, mine_2=E2, mine_3=E3, mine_4=E4)
-# rows to fit on, rows to test on
-menkf.TRAIN, menkf.TEST = slice(0, 4000), slice(4000, 5000)
-menkf.run("mine", seed=1, arms="my_arms.npz", save_ensemble=True)
-```
-
-The fit is written to `rerun/results/mine_seed1.*`.
-
-</details>
-
-## What is where
-
-```text
-MEnKF_CDRP
-├── reproduce.py        one command: tables, refits, figures, checks
-├── MEnKF_CDRP.ipynb    the same step by step, with switches to rerun any step
-│
-├── prep.py             step 1  raw/ → data/prep.npz
-├── base_models.py      step 2  DeepCDR and DualGCN, trained on D_dom → models/
-├── build_arms.py       step 3  embeddings of the D_tar rows → embeddings/arms.npz
-├── menkf.py            step 4  MEnKF-ANN, 10 seeds × 2 scenarios → results/
-├── figures.py          step 5  Figures 1 to 6 → figures/
-│
-├── raw/                raw inputs from GDSC, CCLE, PubChem and STRING
-├── data/               inputs of the base models; the row order of D_tar
-├── models/             weights, training records, predictions, embeddings
-├── embeddings/         arms.npz: the four embeddings of every D_tar row
-├── results/            the 20 fits: metrics, predictions, intervals, ensembles
-├── figures/            Figures 1 to 6 of the paper, 600 dpi
-└── docs/               method and settings, data, reproducibility
-```
-
-| In the paper | Here |
-|---|---|
-| Tables 1 and 2 (Scenario 1) | `results/all_seed*.json` |
-| Tables 3 and 4 (Scenario 2) | `results/abl_seed*.json` |
-| Figures 1, 2, 3 (Scenario 1, seed 1) | `scatter_all_feats.PNG`, `CIs_all_feats.PNG`, `resisds_all_with_axes_new.PNG` in `figures/` |
-| Figures 4, 5, 6 (Scenario 2, seed 1) | `scatter_ablations.PNG`, `CIs_ablations.PNG`, `resids_ablations_with_axes_new.PNG` in `figures/` |
-| Settings of MEnKF-ANN (Section 4.2) | `menkf.PAPER` |
-| Modifications of the base models (Section 4.1) | `base_models.py` |
+`new_run.py` saves the same kind of file for the first seed of every run.
 
 ## Details
 
 | Page | What is in it |
 |---|---|
-| [**Method and settings**](docs/method.md) | every setting of MEnKF-ANN, the stopping rule, the four arms, how the base models differ from the originals |
+| [**Method and settings**](docs/method.md) | every setting of MEnKF-ANN, where each part of the method is in the code, the four arms, how the base models differ from the originals |
 | [**Data**](docs/data.md) | the dataset and its split, where each raw file comes from, what every saved file holds |
 | [**Reproducibility**](docs/reproducibility.md) | what we checked and found, the two environments, the machine, time and memory |
 
